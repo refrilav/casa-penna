@@ -1,6 +1,6 @@
-import { sb, CANAIS, ORIGENS_CLIENTE } from './config.js?v=23';
-import { $, esc, brl, dataBR, dataCurta, fone, digitos, label, q, abrirModal } from './ui.js?v=23';
-import { S, CP, isAdmin } from './state.js?v=23';
+import { sb, CANAIS, ORIGENS_CLIENTE } from './config.js?v=24';
+import { $, esc, brl, dataBR, dataCurta, fone, digitos, label, q, abrirModal } from './ui.js?v=24';
+import { S, CP, isAdmin } from './state.js?v=24';
 
 const cl = (CP.cl = {});
 
