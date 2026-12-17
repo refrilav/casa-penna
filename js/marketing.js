@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=21';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=21';
-import { S, CP } from './state.js?v=21';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=21';
+import { sb, TIPOS_ACAO } from './config.js?v=22';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=22';
+import { S, CP } from './state.js?v=22';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=22';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -144,10 +144,11 @@ function cartao(p, tam = 'p') {
   const alerta = atrasado(p) ? 'atras' : pertoSemPronto(p) ? 'perto' : '';
   const sel = MK.postAberto === p.id ? ' sel' : '';
   const cp = tam !== 'p' ? capa(p.id) : null;
-  return `<div class="pc pc-${tam} st-${p.status} ${alerta}${sel}${cp ? ' com-img' : ''}" style="--cor:${cor}" draggable="true"
+  const rf = tam !== 'p' && !cp && p.referencia_id ? D.refs.find(r => r.id === p.referencia_id && r.tipo === 'imagem') : null;
+  return `<div class="pc pc-${tam} st-${p.status} ${alerta}${sel}${cp || rf ? ' com-img' : ''}" style="--cor:${cor}" draggable="true"
       ondragstart="CP.mk.arrastar(event,'${p.id}')" ondragend="CP.mk.fimArrastar()" onclick="event.stopPropagation();CP.mk.post('${p.id}')"
       title="${esc(p.titulo)} · ${esc(acao(p.acao_id)?.nome || '')} · ${label(STATUS_POST, p.status)}">
-    ${cp ? img(cp.thumb, 'pc-img', 'draggable="false"') : ''}
+    ${cp ? img(cp.thumb, 'pc-img', 'draggable="false"') : rf ? `<div class="pc-ref">${img(rf.thumb, 'pc-img', 'draggable="false"')}<span>referência</span></div>` : ''}
     <div class="pc-top"><i class="ti ti-${ICONE_CANAL[p.canal] || 'dots'}"></i>${p.hora ? `<span>${esc(p.hora)}</span>` : ''}${tam === 'p' && D.imgs.some(x => x.post_id === p.id) ? '<i class="ti ti-photo" style="color:var(--text3)"></i>' : ''}<span class="pc-st">${label(STATUS_POST, p.status)}</span></div>
     <div class="pc-tit">${esc(p.titulo)}</div>
     ${tam !== 'p' ? `<div class="pc-acao">${esc(acao(p.acao_id)?.nome || '')}</div>` : ''}
@@ -663,7 +664,9 @@ function mural() {
       ${usadas.length ? `<div class="mk-filtro-sel"><select onchange="CP.mk.refFiltro(this.value)"><option value="">Todas as ações</option><option value="-" ${fa === '-' ? 'selected' : ''}>Só gerais (sem ação)</option>${usadas.map(a => `<option value="${a.id}" ${fa === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>` : ''}
     </div>
     <div class="mk-mural" ondragover="CP.mk.sobreArq(event)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('alvo')" ondrop="CP.mk.soltarRef(event)">
-      ${l.map(r => { const c = refCat(r.categoria_id); return `<div class="mr-item" style="--cor:${c ? c.cor : r.acao_id ? corAcao(r.acao_id) : 'var(--border2)'}">
+      ${l.map(r => { const c = refCat(r.categoria_id); const nIdeias = D.posts.filter(p => p.referencia_id === r.id).length; return `<div class="mr-item" style="--cor:${c ? c.cor : r.acao_id ? corAcao(r.acao_id) : 'var(--border2)'}">
+        <button class="mr-virar" onclick="CP.mk.refIdeia('${r.id}')" title="Transformar em ideia"><i class="ti ti-bulb"></i> Virar ideia</button>
+        ${nIdeias ? `<span class="mr-usada" title="Ideias criadas a partir desta referência">${nIdeias} ideia${nIdeias > 1 ? 's' : ''}</span>` : ''}
         ${r.tipo === 'imagem' ? `<div class="mr-img" onclick="CP.mk.verRef('${r.id}')">${img(r.thumb)}</div>`
           : `<a class="mr-link" href="${esc(r.url)}" target="_blank" rel="noopener"><i class="ti ti-${/instagram/.test(r.url) ? 'brand-instagram' : /pinterest/.test(r.url) ? 'brand-pinterest' : /tiktok/.test(r.url) ? 'brand-tiktok' : 'link'}"></i><b>${esc(r.titulo || dominio(r.url))}</b><small>${esc(dominio(r.url))}</small></a>`}
         <div class="mr-rodape" onclick="CP.mk.verRef('${r.id}')">${r.nota ? `<div class="mr-nota">${esc(r.nota)}</div>` : ''}
@@ -717,7 +720,10 @@ mk.verRef = id => {
       <div class="field"><label>Categoria</label><select id="rf-cat-ed"><option value="">Sem categoria</option>${D.refCats.map(c => `<option value="${c.id}" ${r.categoria_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
       <div class="field"><label>Ação</label><select id="rf-acao-ed"><option value="">Referência geral</option>${acoesMkt().map(a => `<option value="${a.id}" ${r.acao_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
     </div>
-    <div class="mact"><button class="btn-go" onclick="CP.mk.salvarRef('${id}')">Salvar</button><button class="btn-danger" onclick="CP.mk.apagarRef('${id}')">Excluir</button></div>`);
+    ${D.posts.some(p => p.referencia_id === id) ? `<div class="field"><label>Ideias que saíram desta referência</label>${D.posts.filter(p => p.referencia_id === id).map(p => `<div class="item click" onclick="CP.fecharModal();CP.mk.post('${p.id}')"><div class="im"><div class="in">${esc(p.titulo)}</div><div class="is">${label(STATUS_POST, p.status)}${p.data ? ' · ' + dataBR(p.data) : ' · sem data'}</div></div></div>`).join('')}</div>` : ''}
+    <div class="mact"><button class="btn-go" onclick="CP.mk.salvarRef('${id}')">Salvar</button>
+      <button class="btn-sec" onclick="CP.mk.refIdeia('${id}')"><i class="ti ti-bulb"></i> Transformar em ideia</button>
+      <button class="btn-danger" onclick="CP.mk.apagarRef('${id}')">Excluir</button></div>`);
 };
 mk.salvarRef = async id => {
   const r = D.refs.find(x => x.id === id);
@@ -737,6 +743,38 @@ mk.apagarRef = async id => {
   fecharModal();
   if (MK.aba === 'referencias' && !MK.acaoId) muralMantendo();
 };
+// referência → ideia: cria um post sem data ligado à referência
+mk.refIdeia = id => {
+  const r = D.refs.find(x => x.id === id);
+  const acaoPadrao = r.acao_id || MK.fAcoes[0] || acoesMkt().find(a => a.status === 'em_andamento')?.id || acoesMkt()[0]?.id || '';
+  const titulo = r.titulo || (r.nota || '').split('\n')[0].slice(0, 80);
+  abrirModal(`<h3>Transformar em ideia<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="ri-ref">${r.tipo === 'imagem' ? img(r.thumb) : `<i class="ti ti-link"></i>`}<div><div class="in" style="white-space:normal">${esc(r.titulo || (r.tipo === 'link' ? dominio(r.url) : 'Imagem de referência'))}</div>${r.nota ? `<div class="is">${esc(r.nota)}</div>` : ''}</div></div>
+    <div class="field"><label>Ideia</label><input id="ri-tit" value="${esc(titulo)}" placeholder="Ex.: Reels com a mesma transição, mostrando o bordado" onkeydown="if(event.key==='Enter')CP.mk.refIdeiaOk('${id}')"></div>
+    <div class="field"><label>Ação</label><select id="ri-acao">${acoesMkt().map(a => `<option value="${a.id}" ${acaoPadrao === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
+    <div class="field"><label>Canal</label></div>
+    <div class="chips" id="ri-canal">${CANAIS_POST.map(([v, l]) => `<button class="chip sm ${(r.tipo === 'link' && /reel|tiktok/.test(r.url) ? 'reels' : 'feed') === v ? 'on' : ''}" data-v="${v}" onclick="CP.mk.escolher('ri-canal',this)">${l}</button>`).join('')}</div>
+    ${D.pilares.length ? `<div class="field"><label>Pilar</label></div>
+    <div class="chips" id="ri-pilar"><button class="chip sm on" data-v="" onclick="CP.mk.escolher('ri-pilar',this)">Sem pilar</button>${pilaresAtivos().map(x => `<button class="chip sm" data-v="${x.id}" onclick="CP.mk.escolher('ri-pilar',this)"><span class="mk-pt" style="--cor:${x.cor}"></span>${esc(x.nome)}</button>`).join('')}</div>` : ''}
+    <div class="field"><label>O que fazer (opcional)</label><textarea id="ri-rot" placeholder="O que aproveitar desta referência: a pose, a luz, o texto, a transição…">${esc(r.nota)}</textarea></div>
+    <div class="mact"><button class="btn-go" onclick="CP.mk.refIdeiaOk('${id}')">Criar ideia</button></div>`);
+  setTimeout(() => { const el = $('ri-tit'); if (el) { el.focus(); el.select(); } }, 50);
+};
+mk.refIdeiaOk = async (id, abrir = false) => {
+  const r = D.refs.find(x => x.id === id);
+  const titulo = $('ri-tit').value.trim();
+  if (!titulo) return toast('Escreva a ideia', true);
+  const acaoId = $('ri-acao').value;
+  if (!acaoId) return toast('Cadastre uma ação primeiro', true);
+  const o = { titulo, acao_id: acaoId, canal: escolhido('ri-canal') || 'feed', pilar_id: escolhido('ri-pilar') || null, status: 'ideia', data: null,
+    roteiro: $('ri-rot').value.trim() || null, referencia_id: id, referencias: r.tipo === 'link' ? r.url : null };
+  const n = await q(sb.from('posts').insert(o).select().single());
+  D.posts.push(n);
+  fecharModal();
+  toast('Ideia criada no Banco de ideias');
+  redesenharTudo();
+};
+
 // categorias do mural (ex.: Poses, Cenários, Cores, Legendas)
 mk.refCatEditar = id => {
   const c = id ? refCat(id) : { cor: PALETA[D.refCats.length % PALETA.length] };
@@ -1335,6 +1373,8 @@ function formPost(p, id, modal) {
     <div class="field"><label>Roteiro</label><textarea id="ep-roteiro" style="min-height:${modal ? 110 : 170}px">${esc(p.roteiro)}</textarea></div>
     <div class="field"><label>Legenda <span id="ep-cont" style="float:right;font-weight:400">${(p.legenda || '').length}/2200</span></label><textarea id="ep-legenda" style="min-height:${modal ? 110 : 150}px" oninput="document.getElementById('ep-cont').textContent=this.value.length+'/2200'">${esc(p.legenda)}</textarea></div>
     <div class="field"><label>Chamada final (CTA)</label><input id="ep-cta" value="${esc(p.cta)}" placeholder="Ex.: Entre na lista VIP pelo link da bio"></div>
+    ${(() => { const ro = p.referencia_id ? D.refs.find(r => r.id === p.referencia_id) : null; return ro ? `<div class="field"><label>Referência de origem</label>
+      <div class="ri-ref click" onclick="CP.mk.verRef('${ro.id}')">${ro.tipo === 'imagem' ? img(ro.thumb) : `<i class="ti ti-link"></i>`}<div><div class="in" style="white-space:normal">${esc(ro.titulo || (ro.tipo === 'link' ? dominio(ro.url) : 'Imagem de referência'))}</div>${ro.nota ? `<div class="is">${esc(ro.nota)}</div>` : ''}${ro.tipo === 'link' ? `<a class="btn-link" style="padding:0;font-size:12px" href="${esc(ro.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">abrir link</a>` : ''}</div></div></div>` : ''; })()}
     ${refs.length ? `<details class="ep-mural"><summary>Mural de referências da ação (${refs.length})</summary><div class="ep-mural-grade">${refs.map(r => r.tipo === 'imagem'
       ? `<a onclick="CP.mk.verRef('${r.id}')" title="${esc(r.nota || '')}">${img(r.thumb)}</a>`
       : `<a href="${esc(r.url)}" target="_blank" rel="noopener" class="ep-mural-link" title="${esc(r.url)}"><i class="ti ti-link"></i>${esc(r.titulo || dominio(r.url))}</a>`).join('')}</div></details>` : ''}
