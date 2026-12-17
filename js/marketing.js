@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=18';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=18';
-import { S, CP } from './state.js?v=18';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=18';
+import { sb, TIPOS_ACAO } from './config.js?v=19';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=19';
+import { S, CP } from './state.js?v=19';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=19';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -421,7 +421,7 @@ function equilibrioPilares(ps, titulo = 'Pilares no mês') {
 function ideias() {
   const ps = filtrar(D.posts).filter(p => !p.data || p.status === 'ideia');
   const prox30 = filtrar(D.posts).filter(p => p.data && p.data >= hoje() && p.data <= somaDias(hoje(), 30));
-  const colunas = [...pilaresAtivos().map(x => ({ id: x.id, nome: x.nome, cor: x.cor, desc: x.descricao })), { id: '', nome: 'Sem pilar', cor: 'var(--text3)', desc: 'Arraste para um pilar' }];
+  const colunas = [...pilaresAtivos().sort((a, b) => a.ordem - b.ordem).map(x => ({ id: x.id, nome: x.nome, cor: x.cor, desc: x.descricao })), { id: '', nome: 'Sem pilar', cor: 'var(--text3)', desc: 'Arraste para um pilar' }];
   $('mk-corpo').innerHTML = `
     <div class="mk-topo"><div class="mk-per-tit">Banco de ideias</div>
       <div style="display:flex;gap:8px"><button class="btn-sec mk-btn-auto" onclick="CP.mk.modelos()"><i class="ti ti-template"></i> Modelos de post</button>
@@ -434,15 +434,30 @@ function ideias() {
     </div>
     ${barraFiltros({ semPilar: true })}
     <div class="mk-sec">${equilibrioPilares(prox30, 'Pilares nos próximos 30 dias')}</div>
-    <div class="is mk-sec" style="margin-bottom:8px">Aqui ficam as ideias: posts sem data ou ainda em "ideia". Arraste entre as colunas para mudar o pilar. Clique para abrir e dar data.</div>
+    <div class="is mk-sec" style="margin-bottom:8px">Aqui ficam as ideias: posts sem data ou ainda em "ideia". Arraste entre as colunas para mudar o pilar. Clique no nome ou na descrição de um pilar para editar ali mesmo.</div>
     <div class="mk-kanban mk-ideias" style="--cols:${colunas.length}">${colunas.map(c => {
       const l = ps.filter(p => c.id ? p.pilar_id === c.id : !pilar(p.pilar_id));
-      return `<div class="mk-col" style="--st:${c.cor}" ${alvo('pilar_id', c.id)}>
+      if (!c.id) return `<div class="mk-col" style="--st:${c.cor}" ${alvo('pilar_id', '')}>
         <div class="mk-col-cab"><i></i><b>${esc(c.nome)}</b><span>${l.length}</span></div>
-        ${c.desc ? `<div class="is" style="margin:-2px 0 4px">${esc(c.desc)}</div>` : ''}
+        <div class="is" style="margin:-2px 0 4px">${esc(c.desc)}</div>
         ${l.map(p => cartao(p, 'k')).join('') || '<div class="mk-vazio">Nenhuma ideia</div>'}
       </div>`;
-    }).join('')}</div>`;
+      const i = colunas.indexOf(c), n = colunas.length - 1;
+      const ed = (campo, txt, cls, ph) => `<div class="${cls}" contenteditable="true" spellcheck="false" data-ph="${ph}" data-orig="${esc(txt || '')}"
+          onkeydown="CP.mk.plTecla(event)" onblur="CP.mk.plCampo('${c.id}','${campo}',this)">${esc(txt || '')}</div>`;
+      return `<div class="mk-col" style="--st:${c.cor}" ${alvo('pilar_id', c.id)}>
+        <div class="mk-col-cab mk-pl-cab"><i class="mk-pl-cor" onclick="CP.mk.pilar('${c.id}',true)" title="Mudar cor, meta ou excluir"></i>
+          ${ed('nome', c.nome, 'mk-pl-nome', 'Nome do pilar')}<span>${l.length}</span>
+          <div class="mk-pl-acoes">
+            ${i > 0 ? `<button onclick="CP.mk.moverPilar('${c.id}',-1)" title="Mover para a esquerda"><i class="ti ti-chevron-left"></i></button>` : ''}
+            ${i < n - 1 ? `<button onclick="CP.mk.moverPilar('${c.id}',1)" title="Mover para a direita"><i class="ti ti-chevron-right"></i></button>` : ''}
+            <button onclick="CP.mk.pilar('${c.id}',true)" title="Cor, meta e excluir"><i class="ti ti-dots"></i></button>
+          </div></div>
+        ${ed('descricao', c.desc, 'is mk-pl-desc', 'Do que fala este pilar…')}
+        ${pilar(c.id).meta_pct != null ? `<div class="mk-pl-meta">meta ${inputNum(pilar(c.id).meta_pct)}% dos posts</div>` : ''}
+        ${l.map(p => cartao(p, 'k')).join('') || '<div class="mk-vazio">Nenhuma ideia</div>'}
+      </div>`;
+    }).join('')}<button class="mk-col mk-col-novo" onclick="CP.mk.pilar(null,true)"><i class="ti ti-plus"></i> Novo pilar</button></div>`;
 }
 mk.capturar = async () => {
   const t = $('mk-cap-txt').value.trim();
@@ -457,6 +472,35 @@ mk.capturar = async () => {
   toast('Ideia guardada');
 };
 
+// edição direto no cabeçalho da coluna
+mk.plTecla = e => {
+  const el = e.currentTarget;
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); el.blur(); }
+  if (e.key === 'Escape') { e.preventDefault(); el.textContent = el.dataset.orig; el.blur(); }
+};
+mk.plCampo = async (id, campo, el) => {
+  const v = el.textContent.replace(/\s+/g, ' ').trim();
+  const x = pilar(id);
+  if (!x || v === (x[campo] || '')) { el.textContent = x?.[campo] || ''; return; }
+  if (campo === 'nome' && !v) { el.textContent = x.nome; return toast('O pilar precisa de um nome', true); }
+  const antes = x[campo];
+  x[campo] = v || null;
+  el.textContent = v; el.dataset.orig = v;
+  const { error } = await sb.from('pilares').update({ [campo]: v || null }).eq('id', id);
+  if (error) { x[campo] = antes; el.textContent = antes || ''; return toast('Não foi possível salvar', true); }
+  toast('Pilar atualizado');
+};
+mk.moverPilar = async (id, d) => {
+  const l = pilaresAtivos().sort((a, b) => a.ordem - b.ordem);
+  const i = l.findIndex(x => x.id === id), j = i + d;
+  if (j < 0 || j >= l.length) return;
+  [l[i], l[j]] = [l[j], l[i]];
+  l.forEach((x, k) => { x.ordem = k + 1; });
+  D.pilares.sort((a, b) => a.ordem - b.ordem);
+  ideias();
+  await Promise.all(l.map(x => sb.from('pilares').update({ ordem: x.ordem }).eq('id', x.id)));
+};
+
 mk.gerenciarPilares = () => {
   abrirModal(`<h3>Pilares de conteúdo<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
     <div class="info">Os grandes temas que a Casa Penna fala. Cada post recebe um pilar, e o calendário mostra se o mês está equilibrado. A meta é a fatia ideal de cada pilar (a soma não precisa dar 100).</div>
@@ -465,9 +509,12 @@ mk.gerenciarPilares = () => {
       <div class="iv">${x.meta_pct != null ? inputNum(x.meta_pct) + '%' : ''}</div></div>`).join('') || '<div class="empty">Nenhum pilar.</div>'}</div>
     <div class="mact"><button class="btn-sec" onclick="CP.mk.pilar()"><i class="ti ti-plus"></i> Novo pilar</button></div>`);
 };
-mk.pilar = id => {
+let plDaColuna = false;
+const depoisPilar = () => { if (plDaColuna) fecharModal(); else mk.gerenciarPilares(); redesenharCorpo(); };
+mk.pilar = (id, daColuna = false) => {
+  plDaColuna = daColuna;
   const x = id ? pilar(id) : { cor: PALETA[D.pilares.length % PALETA.length], ativo: true };
-  abrirModal(`<h3>${id ? 'Editar pilar' : 'Novo pilar'}<button class="iconbtn x" onclick="CP.mk.gerenciarPilares()"><i class="ti ti-arrow-left"></i></button></h3>
+  abrirModal(`<h3>${id ? 'Editar pilar' : 'Novo pilar'}<button class="iconbtn x" onclick="${daColuna ? 'CP.fecharModal()' : 'CP.mk.gerenciarPilares()'}"><i class="ti ti-${daColuna ? 'x' : 'arrow-left'}"></i></button></h3>
     <div class="field"><label>Nome</label><input id="pl-nome" value="${esc(x.nome)}"></div>
     <div class="field"><label>Cor</label><div class="mk-cores" id="ea-cor">${PALETA.map(c => `<button class="${x.cor === c ? 'on' : ''}" style="background:${c}" data-v="${c}" onclick="CP.mk.escolherCor(this)"></button>`).join('')}</div></div>
     <div class="field"><label>Do que fala</label><input id="pl-desc" value="${esc(x.descricao)}"></div>
@@ -481,15 +528,15 @@ mk.salvarPilar = async id => {
     meta_pct: $('pl-meta').value.trim() ? Math.min(100, r2(num($('pl-meta').value))) : null, ativo: $('pl-ativo').dataset.on === '1' };
   if (!o.nome) return toast('Informe o nome', true);
   if (id) { await q(sb.from('pilares').update(o).eq('id', id)); Object.assign(pilar(id), o); }
-  else D.pilares.push(await q(sb.from('pilares').insert({ ...o, ordem: D.pilares.length + 1 }).select().single()));
-  toast('Pilar salvo'); mk.gerenciarPilares(); redesenharCorpo();
+  else D.pilares.push(await q(sb.from('pilares').insert({ ...o, ordem: Math.max(0, ...D.pilares.map(x => x.ordem || 0)) + 1 }).select().single()));
+  toast('Pilar salvo'); depoisPilar();
 };
 mk.apagarPilar = async id => {
   if (!confirm('Excluir este pilar? Os posts dele ficam sem pilar.')) return;
   await q(sb.from('pilares').delete().eq('id', id));
   D.pilares = D.pilares.filter(x => x.id !== id);
   D.posts.forEach(p => { if (p.pilar_id === id) p.pilar_id = null; });
-  mk.gerenciarPilares(); redesenharCorpo();
+  depoisPilar();
 };
 
 /* ============ semana: o que fazer agora ============ */
