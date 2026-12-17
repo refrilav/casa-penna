@@ -1,6 +1,6 @@
-import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=6';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=6';
-import { S, CP, contaNome } from './state.js?v=6';
+import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=7';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=7';
+import { S, CP, contaNome } from './state.js?v=7';
 
 const fn = (CP.fn = {});
 const F = { aba: 'resumo', mes: hoje().slice(0, 7), tipo: 'todos', ano: hoje().slice(0, 4) };
@@ -599,7 +599,7 @@ async function contas() {
     </div>
     <div class="sec" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
       <button class="btn-go" onclick="CP.fn.transferir()"><i class="ti ti-arrows-right-left"></i> Transferir</button>
-      <button class="btn-sec" onclick="CP.fn.conferir()"><i class="ti ti-scale"></i> Conferir saldo</button>
+      <button class="btn-sec" onclick="CP.fn.conferir('')"><i class="ti ti-scale"></i> Conferir saldo</button>
     </div>
     <div class="card">${cs.map(c => `<div class="item click" onclick="CP.fn.extrato('${c.id}')">
         <div style="width:38px;height:38px;border-radius:10px;background:var(--surface2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--c1)"><i class="ti ti-${ICONE_CONTA[c.tipo]}" style="font-size:20px"></i></div>
@@ -632,7 +632,8 @@ fn.extrato = async id => {
         <div class="iv ${Number(m.valor) >= 0 ? 'g' : 'r'}">${Number(m.valor) >= 0 ? '+' : '−'} ${brl(Math.abs(m.valor))}</div></div>`).join('') : '<div class="empty">Nenhum movimento desde o saldo inicial.</div>'}
       <div class="row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px"><span class="muted">Saldo inicial em ${dataBR(c.data_saldo_inicial)}</span><span>${brl(c.saldo_inicial)}</span></div>
     </div>
-    <div class="mact"><button class="btn-sec" onclick="CP.fn.editarConta('${c.id}')"><i class="ti ti-pencil"></i> Editar conta e saldo inicial</button></div>`);
+    <div class="mact"><button class="btn-go" onclick="CP.fn.conferir('${c.id}')"><i class="ti ti-scale"></i> Conferir com o extrato</button>
+      <button class="btn-sec" onclick="CP.fn.editarConta('${c.id}')"><i class="ti ti-pencil"></i> Editar conta e saldo inicial</button></div>`);
 };
 
 fn.editarConta = id => {
@@ -687,28 +688,51 @@ fn.apagarTransf = async id => {
   toast('Transferência excluída'); contas();
 };
 
-fn.conferir = () => {
+fn.conferir = (contaId = '') => {
   abrirModal(`<h3>Conferir saldo<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
-    <div class="info">Escolha a conta e digite o saldo que aparece agora no extrato do banco ou no app da InfinitePay. Se não bater, o sistema mostra a diferença e você registra o motivo.</div>
-    <div class="field"><label>Conta</label>${selConta('cf-conta', '')}</div>
+    <div class="info">Escolha a conta e digite o saldo que aparece agora no extrato do banco ou no app da InfinitePay. Se não bater, o sistema mostra a diferença e você diz o que ela é.</div>
+    <div class="field"><label>Conta</label>${selConta('cf-conta', contaId)}</div>
     <div class="field"><label>Saldo no extrato hoje (R$)</label><input id="cf-real" inputmode="decimal" oninput="CP.fn.difConf()"></div>
     <div id="cf-dif"></div>`);
-  $('cf-conta').onchange = fn.difConf;
+  $('cf-conta').onchange = () => fn.difConf();
 };
-fn.difConf = () => {
+let CF = { tipo: '' };
+fn.difConf = (tipo) => {
   const c = CT.contas.find(x => x.id === $('cf-conta').value);
   const real = $('cf-real').value.trim();
   if (!c || !real) return ($('cf-dif').innerHTML = '');
   const dif = r2(num(real) - Number(c.saldo));
-  $('cf-dif').innerHTML = Math.abs(dif) < 0.01
-    ? `<div class="info" style="background:var(--c2bg);color:var(--c2)"><b>Bateu!</b> O sistema também mostra ${brl(c.saldo)}.</div>`
-    : `<div class="warn">O sistema mostra ${brl(c.saldo)}. Diferença de <b>${dif > 0 ? '+' : '−'} ${brl(Math.abs(dif))}</b>.<br>Antes de ajustar, confira se falta lançar alguma venda, despesa, tarifa ou transferência.</div>
-       <div class="field"><label>Motivo do ajuste</label><input id="cf-motivo" placeholder="Ex.: tarifa bancária, rendimento"></div>
-       <button class="btn-go" onclick="CP.fn.ajustar(${dif})">Ajustar o saldo em ${dif > 0 ? '+' : '−'} ${brl(Math.abs(dif))}</button>`;
+  if (Math.abs(dif) < 0.01) return ($('cf-dif').innerHTML = `<div class="info" style="background:var(--c2bg);color:var(--c2)"><b>Bateu!</b> O sistema também mostra ${brl(c.saldo)}.</div>`);
+  const opcoes = dif < 0
+    ? [['taxa', 'Taxa de cartão', 'Despesa que entra no resultado (categoria Taxas de cartão).'],
+       ['tarifa', 'Tarifa bancária', 'Despesa que entra no resultado (categoria Taxas bancárias).'],
+       ['ajuste', 'Só ajustar o saldo', 'Corrige o saldo sem entrar no resultado. Use para erro de lançamento antigo.']]
+    : [['entrada', 'Rendimento / outra entrada', 'Entrada que entra no resultado (categoria Outras entradas).'],
+       ['ajuste', 'Só ajustar o saldo', 'Corrige o saldo sem entrar no resultado.']];
+  CF.tipo = tipo || (dif < 0 ? (c.tipo === 'maquininha' ? 'taxa' : 'tarifa') : 'entrada');
+  const sel = opcoes.find(o => o[0] === CF.tipo) || opcoes[0];
+  $('cf-dif').innerHTML = `<div class="warn">O sistema mostra ${brl(c.saldo)}. Diferença de <b>${dif > 0 ? '+' : '−'} ${brl(Math.abs(dif))}</b>.<br>Antes, confira se falta lançar alguma venda, despesa ou transferência.</div>
+    <div class="field"><label>O que é essa diferença?</label></div>
+    <div class="chips">${opcoes.map(o => `<button class="chip sm ${CF.tipo === o[0] ? 'on' : ''}" onclick="CP.fn.difConf('${o[0]}')">${o[1]}</button>`).join('')}</div>
+    <div class="is" style="margin-bottom:10px">${sel[2]}</div>
+    <div class="field"><label>Período / observação</label><input id="cf-motivo" placeholder="${CF.tipo === 'taxa' ? 'Ex.: taxas InfinitePay de 01 a 15/04' : 'Opcional'}"></div>
+    <button class="btn-go" onclick="CP.fn.ajustar(${dif})">Registrar ${dif > 0 ? '+' : '−'} ${brl(Math.abs(dif))}</button>`;
 };
 fn.ajustar = async dif => {
-  const motivo = $('cf-motivo').value.trim();
-  if (!motivo) return toast('Informe o motivo do ajuste', true);
-  await q(sb.from('ajustes_saldo').insert({ conta_id: $('cf-conta').value, valor: dif, motivo, data: hoje() }));
-  fecharModal(); toast('Saldo ajustado'); contas();
+  const contaId = $('cf-conta').value, c = CT.contas.find(x => x.id === contaId);
+  const obs = $('cf-motivo').value.trim();
+  if (CF.tipo === 'ajuste') {
+    if (!obs) return toast('Informe o motivo do ajuste', true);
+    await q(sb.from('ajustes_saldo').insert({ conta_id: contaId, valor: dif, motivo: obs, data: hoje() }));
+  } else {
+    const nomeCat = { taxa: 'Taxas de cartão', tarifa: 'Taxas bancárias', entrada: 'Outras entradas' }[CF.tipo];
+    if (!S.categorias.some(x => x.nome === nomeCat)) S.categorias = await q(sb.from('categorias_fin').select('*').order('tipo').order('nome').range(0, 999));
+    const cat = S.categorias.find(x => x.nome === nomeCat);
+    const desc = { taxa: `Taxas de cartão · ${c.nome}`, tarifa: `Tarifa bancária · ${c.nome}`, entrada: `Rendimento / entrada · ${c.nome}` }[CF.tipo];
+    await q(sb.from('lancamentos').insert({
+      tipo: dif < 0 ? 'saida' : 'entrada', origem: 'manual', descricao: desc, categoria_id: cat?.id || null,
+      valor: Math.abs(dif), data_vencimento: hoje(), data_pagamento: hoje(), status: 'pago', conta_id: contaId, obs: obs || null,
+    }));
+  }
+  fecharModal(); toast('Registrado. Saldo conferido.'); contas();
 };

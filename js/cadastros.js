@@ -1,6 +1,6 @@
-import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=6';
-import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=6';
-import { S, CP, carregarCadastros } from './state.js?v=6';
+import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=7';
+import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=7';
+import { S, CP, carregarCadastros } from './state.js?v=7';
 
 const cd = (CP.cd = {});
 const ABAS = [
@@ -131,7 +131,7 @@ cd.apagarCli = async id => {
 
 /* ============ formas de pagamento e taxas ============ */
 function pagamentos() {
-  $('cd-corpo').innerHTML = `<div class="info" style="margin:0 16px 12px">Preencha as taxas da InfinitePay em cada forma. O sistema usa a taxa para calcular quanto entra de verdade no caixa e em que data.</div>` +
+  $('cd-corpo').innerHTML = `<div class="info" style="margin:0 16px 12px">As vendas entram pelo valor cheio. As taxas da InfinitePay são lançadas ao conferir o saldo da maquininha com o extrato (Financeiro → Contas e saldos → Conferir saldo → Taxa de cartão). <b>Deixe as taxas abaixo em 0</b> para não contar a taxa duas vezes. Aqui você só ajusta parcelas, prazo de recebimento e conta padrão.</div>` +
     add('Nova forma de pagamento', 'CP.cd.forma()') +
     `<div class="card">${S.formas.map(f => {
       const tx = Array.from({ length: f.max_parcelas }, (_, i) => S.taxas[`${f.id}|${i + 1}`] ?? 0);
