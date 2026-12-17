@@ -1,9 +1,11 @@
-import { sb, TIPOS_ACAO } from './config.js?v=13';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=13';
-import { S, CP } from './state.js?v=13';
+import { sb, TIPOS_ACAO } from './config.js?v=14';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=14';
+import { S, CP } from './state.js?v=14';
 
 const mk = (CP.mk = {});
-const MK = { aba: 'acoes', mes: hoje().slice(0, 7), acaoId: null, acaoAba: 'geral', canal: '' };
+let vistaSalva = 'grade';
+try { vistaSalva = localStorage.getItem('cp-cal-vista') || 'grade'; } catch (e) {}
+const MK = { aba: 'acoes', mes: hoje().slice(0, 7), acaoId: null, acaoAba: 'geral', canal: '', vista: vistaSalva, dia: null };
 const D = { tarefas: [], posts: [], orc: [], forn: [], gastos: [] };
 
 const CANAIS_POST = [['feed', 'Feed'], ['reels', 'Reels'], ['carrossel', 'Carrossel'], ['stories', 'Stories'], ['whatsapp', 'WhatsApp'], ['presencial', 'Presencial'], ['outro', 'Outro']];
@@ -300,12 +302,39 @@ function calendario() {
       <b style="font-family:Lora,serif;font-size:16px;min-width:150px;text-align:center;text-transform:capitalize">${mesNome(MK.mes)}</b>
       <button class="iconbtn" onclick="CP.mk.mes(1)"><i class="ti ti-chevron-right"></i></button></div>
     <div class="tabs"><button class="chip sm ${!MK.canal ? 'on' : ''}" onclick="CP.mk.canal('')">Todos</button>${CANAIS_POST.map(([v, l]) => `<button class="chip sm ${MK.canal === v ? 'on' : ''}" onclick="CP.mk.canal('${v}')">${l}</button>`).join('')}</div>
-    <div class="sec" style="margin-bottom:12px"><button class="btn-sec" onclick="CP.mk.post()"><i class="ti ti-plus"></i> Novo post</button></div>
-    <div class="card"><div class="card-title">${ps.length} post${ps.length === 1 ? '' : 's'} · ${pub} publicado${pub === 1 ? '' : 's'}</div>${ps.length ? porData(ps, true) : `<div class="empty">Nenhum post neste mês.${proximo ? `<br><button class="btn-link" onclick="CP.mk.irMes('${proximo.slice(0, 7)}')">Ir para o próximo: ${mesNome(proximo.slice(0, 7))}</button>` : anterior ? `<br><button class="btn-link" onclick="CP.mk.irMes('${anterior.slice(0, 7)}')">Voltar para ${mesNome(anterior.slice(0, 7))}</button>` : ''}</div>`}</div>
+    <div class="sec" style="display:flex;gap:8px;margin-bottom:12px">
+      <div class="seg"><button class="${MK.vista === 'grade' ? 'on' : ''}" onclick="CP.mk.vista('grade')"><i class="ti ti-calendar-month"></i> Calendário</button><button class="${MK.vista !== 'grade' ? 'on' : ''}" onclick="CP.mk.vista('lista')"><i class="ti ti-list"></i> Lista</button></div>
+      <button class="btn-sec" style="flex:1" onclick="CP.mk.post(null,null,'${MK.vista === 'grade' && MK.dia && MK.dia.startsWith(MK.mes) ? MK.dia : ''}')"><i class="ti ti-plus"></i> Novo post</button></div>
+    ${MK.vista === 'grade' ? grade(ps) : ''}
+    <div class="card"><div class="card-title">${MK.vista === 'grade' && MK.dia && MK.dia.startsWith(MK.mes) ? `${diaSemana(MK.dia)} · ${dataBR(MK.dia)}` : `${ps.length} post${ps.length === 1 ? '' : 's'} · ${pub} publicado${pub === 1 ? '' : 's'}`}</div>${MK.vista === 'grade' && MK.dia && MK.dia.startsWith(MK.mes) ? (ps.filter(p => p.data === MK.dia).map(p => cardPost(p, true)).join('') || '<div class="empty">Nenhum post neste dia.</div>') : ps.length ? porData(ps, true) : `<div class="empty">Nenhum post neste mês.${proximo ? `<br><button class="btn-link" onclick="CP.mk.irMes('${proximo.slice(0, 7)}')">Ir para o próximo: ${mesNome(proximo.slice(0, 7))}</button>` : anterior ? `<br><button class="btn-link" onclick="CP.mk.irMes('${anterior.slice(0, 7)}')">Voltar para ${mesNome(anterior.slice(0, 7))}</button>` : ''}</div>`}</div>
     ${semData ? `<div class="sec"><button class="btn-link" onclick="CP.mk.semData()">Ver ${semData} post${semData === 1 ? '' : 's'} sem data definida</button></div>` : ''}`;
 }
-mk.mes = n => { MK.mes = somaMes(MK.mes, n); calendario(); };
-mk.irMes = m => { MK.mes = m; calendario(); };
+mk.mes = n => { MK.mes = somaMes(MK.mes, n); MK.dia = null; calendario(); };
+mk.irMes = m => { MK.mes = m; MK.dia = null; calendario(); };
+mk.vista = v => { MK.vista = v; MK.dia = null; try { localStorage.setItem('cp-cal-vista', v); } catch (e) {} calendario(); };
+mk.dia = d => { MK.dia = MK.dia === d ? null : d; calendario(); };
+
+// grade do mês, como um calendário de parede
+function grade(ps) {
+  const y = Number(MK.mes.slice(0, 4)), m = Number(MK.mes.slice(5, 7));
+  const primeiro = new Date(y, m - 1, 1).getDay(), dias = new Date(y, m, 0).getDate(), hj = hoje();
+  const cel = [];
+  for (let i = 0; i < primeiro; i++) cel.push('<div class="cal-dia vazio"></div>');
+  for (let d = 1; d <= dias; d++) {
+    const data = `${MK.mes}-${String(d).padStart(2, '0')}`;
+    const doDia = ps.filter(p => p.data === data);
+    cel.push(`<div class="cal-dia${data === hj ? ' hoje' : ''}${MK.dia === data ? ' sel' : ''}${doDia.length ? ' tem' : ''}" onclick="CP.mk.dia('${data}')">
+      <div class="cal-num">${d}</div>
+      ${doDia.slice(0, 3).map(p => `<div class="cal-post ${COR_POST[p.status]}"><i class="ti ti-${ICONE_CANAL[p.canal] || 'dots'}"></i> ${esc(p.titulo)}</div>`).join('')}
+      ${doDia.length > 3 ? `<div class="cal-mais">+${doDia.length - 3}</div>` : ''}
+    </div>`);
+  }
+  return `<div class="card" style="padding:10px">
+    <div class="cal-grid cal-sem">${DIAS.map(d => `<div>${d}</div>`).join('')}</div>
+    <div class="cal-grid">${cel.join('')}</div>
+    <div class="is" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${STATUS_POST.map(([v, l]) => `<span class="badge ${COR_POST[v]}">${l}</span>`).join('')}</div>
+  </div>`;
+}
 mk.canal = c => { MK.canal = c; calendario(); };
 mk.semData = () => {
   const ps = D.posts.filter(p => !p.data && (!MK.canal || p.canal === MK.canal) && acao(p.acao_id));
@@ -313,8 +342,8 @@ mk.semData = () => {
 };
 
 const linkar = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" style="color:var(--c1);word-break:break-all">$1</a>');
-mk.post = (id, acaoId) => {
-  const p = id ? D.posts.find(x => x.id === id) : { acao_id: acaoId || MK.acaoId || '', canal: 'feed', status: 'ideia', data: null };
+mk.post = (id, acaoId, data) => {
+  const p = id ? D.posts.find(x => x.id === id) : { acao_id: acaoId || MK.acaoId || '', canal: 'feed', status: 'ideia', data: data || null };
   const st = p.status;
   abrirModal(`<h3>${id ? 'Post' : 'Novo post'}<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
     <div class="field"><label>Título / ideia</label><input id="ep-titulo" value="${esc(p.titulo)}"></div>
