@@ -1,7 +1,7 @@
-import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO } from './config.js?v=15';
-import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js?v=15';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta } from './state.js?v=15';
-import { camposEndereco, lerEndereco, temEndereco, enderecoTexto, CAMPOS_END } from './clientes.js?v=15';
+import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO } from './config.js?v=16';
+import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js?v=16';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta } from './state.js?v=16';
+import { camposEndereco, lerEndereco, temEndereco, enderecoTexto, CAMPOS_END } from './clientes.js?v=16';
 
 let NV;
 const nv = (CP.nv = {});

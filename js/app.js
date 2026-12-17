@@ -1,18 +1,19 @@
-import { sb } from './config.js?v=15';
-import { $, esc, toast, msgErro, fecharModal } from './ui.js?v=15';
-import { S, CP, isAdmin, carregarCadastros } from './state.js?v=15';
-import { telaInicio } from './inicio.js?v=15';
-import { telaNova } from './nova.js?v=15';
-import { telaVendas } from './vendas.js?v=15';
-import { telaCadastros } from './cadastros.js?v=15';
-import { telaFinanceiro } from './financeiro.js?v=15';
-import { telaMarketing } from './marketing.js?v=15';
+import { sb } from './config.js?v=16';
+import { $, esc, toast, msgErro, fecharModal } from './ui.js?v=16';
+import { S, CP, isAdmin, carregarCadastros } from './state.js?v=16';
+import { telaInicio } from './inicio.js?v=16';
+import { telaNova } from './nova.js?v=16';
+import { telaVendas } from './vendas.js?v=16';
+import { telaCadastros } from './cadastros.js?v=16';
+import { telaFinanceiro } from './financeiro.js?v=16';
+import { telaMarketing } from './marketing.js?v=16';
 
 const TELAS = { inicio: telaInicio, nova: telaNova, vendas: telaVendas, financeiro: telaFinanceiro, marketing: telaMarketing, cadastros: telaCadastros };
 
 /* ============ navegação ============ */
 export function ir(tela, ...args) {
   S.tela = tela;
+  document.body.classList.toggle('largo', tela === 'marketing');
   desenharNav();
   $('scroll').scrollTop = 0;
   return TELAS[tela](...args);
