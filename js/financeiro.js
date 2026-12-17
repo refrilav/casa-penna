@@ -1,6 +1,6 @@
-import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=14';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=14';
-import { S, CP, contaNome } from './state.js?v=14';
+import { sb, META_ANO, META_CLIENTES_MES, TICKET_META, CANAIS, ORIGENS_CLIENTE } from './config.js?v=15';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw, label } from './ui.js?v=15';
+import { S, CP, contaNome } from './state.js?v=15';
 
 const fn = (CP.fn = {});
 const F = { aba: 'resumo', mes: hoje().slice(0, 7), tipo: 'todos', ano: hoje().slice(0, 4) };
@@ -37,10 +37,11 @@ const lembrado = chave => { try { const v = localStorage.getItem(chave); return 
 async function resumo() {
   const ini = F.mes + '-01', fim = fimMes(F.mes);
   // pega um mês antes e depois para pegar o que venceu num mês e foi pago em outro
-  const [lancs, vendas, vencidas] = await Promise.all([
+  const [lancs, vendas, vencidas, membros] = await Promise.all([
     lancsEntre(somaMes(F.mes, -2) + '-01', fimMes(somaMes(F.mes, 2))),
-    q(sb.from('v_vendas').select('id,total,taxas,cliente_id,cancelada').gte('data', ini).lte('data', fim).range(0, 9999)),
+    q(sb.from('v_vendas').select('id,total,taxas,cliente_id,cancelada,vendedor_email,frete_cobrado').gte('data', ini).lte('data', fim).range(0, 9999)),
     q(sb.from('v_lancamentos').select('id,valor').eq('tipo', 'saida').eq('status', 'em_aberto').lt('data_vencimento', hoje()).range(0, 9999)),
+    q(sb.from('membros').select('email,nome,comissao_pct').gt('comissao_pct', 0).range(0, 99)),
   ]);
   const ok = lancs.filter(l => l.status_efetivo !== 'cancelado');
   const recebido = soma(ok.filter(l => l.tipo === 'entrada' && l.status_efetivo === 'pago' && noMes(l.data_efetiva, F.mes)));
@@ -80,11 +81,46 @@ async function resumo() {
       <div class="row tot"><span>Resultado</span><span style="color:var(--${resultado + outrasEntradas >= 0 ? 'c2' : 'c5'})">${brl(resultado + outrasEntradas)}</span></div>
       <div class="is" style="margin-top:8px">Vendas pela data da venda; despesas pela data de vencimento. Impostos entram quando você lança a guia do Simples (estimativa: ${brl(fat * 0.06)} a 6%).</div>
     </div>
+    ${cardComissoes(membros, vs, ok)}
     <div class="sec" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
       <button class="btn-sec" onclick="CP.fn.novo('saida')"><i class="ti ti-minus"></i> Nova despesa</button>
       <button class="btn-sec" onclick="CP.fn.novo('entrada')"><i class="ti ti-plus"></i> Outra entrada</button>
     </div>`;
 }
+
+/* ============ comissões ============ */
+// base = valor das peças já com desconto, sem o frete
+export const baseComissao = v => Number(v.total) - Number(v.frete_cobrado || 0);
+const descComissao = (nome, ym) => `Comissão ${nome} · ${mesNome(ym)}`;
+let COM = [];
+function cardComissoes(membros, vs, lancs) {
+  COM = membros.map(m => {
+    const minhas = vs.filter(v => (v.vendedor_email || '').toLowerCase() === m.email.toLowerCase());
+    const base = r2(minhas.reduce((s, v) => s + baseComissao(v), 0));
+    const valor = r2(base * Number(m.comissao_pct) / 100);
+    const lancada = lancs.find(l => l.tipo === 'saida' && l.descricao === descComissao(m.nome, F.mes));
+    return { ...m, n: minhas.length, base, valor, lancada };
+  });
+  if (!COM.length) return '';
+  return `<div class="card">
+    <div class="card-title"><i class="ti ti-user-star"></i> Comissões do mês</div>
+    ${COM.map((c, i) => `<div style="padding:8px 0;border-bottom:1px solid var(--border)">
+      <div class="row" style="padding:0"><b>${esc(c.nome)}</b><b>${brl(c.valor)}</b></div>
+      <div class="is">${c.n} venda${c.n === 1 ? '' : 's'} · base ${brl(c.base)} × ${inputNum(c.comissao_pct)}%</div>
+      ${c.lancada ? `<div class="is" style="color:var(--c2);margin-top:4px"><i class="ti ti-check"></i> Lançada no financeiro (${c.lancada.status_efetivo === 'pago' ? 'paga' : 'a pagar em ' + dataBR(c.lancada.data_vencimento)})</div>`
+        : c.valor > 0 ? `<button class="btn-link" onclick="CP.fn.lancarComissao(${i})">Lançar como conta a pagar</button>` : ''}
+    </div>`).join('')}
+    <div class="is" style="margin-top:8px">Base: valor das peças com desconto, sem frete, das vendas feitas no mês (pela data da venda). O percentual de cada pessoa fica em Cadastros › Equipe.</div>
+  </div>`;
+}
+fn.lancarComissao = async i => {
+  const c = COM[i];
+  const cat = S.categorias.find(x => x.nome === 'Comissões')?.id || null;
+  const venc = somaMes(F.mes, 1) + '-05';
+  if (!confirm(`Lançar ${brl(c.valor)} de comissão para ${c.nome}, a pagar em ${dataBR(venc)}?`)) return;
+  await q(sb.from('lancamentos').insert({ tipo: 'saida', origem: 'manual', descricao: descComissao(c.nome, F.mes), categoria_id: cat, valor: c.valor, data_vencimento: venc, status: 'em_aberto' }));
+  toast('Comissão lançada em A pagar'); telaFinanceiro();
+};
 
 /* ============ lançamentos do mês ============ */
 async function lancamentos() {
@@ -396,8 +432,87 @@ async function relatorios() {
         <div class="row" style="padding:2px 0"><span class="muted">Gastos lançados na ação</span><span>${brl(x.gastos)}</span></div>
         ${x.gastos + x.desc > 0 ? `<div class="is">Cada R$ 1 investido (gastos + descontos) trouxe ${brl(x.fat / (x.gastos + x.desc))} em vendas.</div>` : ''}
       </div>`).join('') : '<div class="empty">Ainda sem vendas ou gastos ligados a ações.</div>'}
+    </div>
+
+    <div class="card">
+      <div class="card-title"><i class="ti ti-file-spreadsheet"></i> Exportar dados (planilha / Power BI)</div>
+      <div class="is" style="margin-bottom:10px">Arquivos CSV que abrem no Excel e no Google Planilhas e entram direto no Power BI. Servem também como cópia de segurança.</div>
+      <div class="chips" style="margin-bottom:6px">
+        <button class="chip sm ${F.expTudo ? '' : 'on'}" onclick="CP.fn.expPeriodo(false)">Só ${ano}</button>
+        <button class="chip sm ${F.expTudo ? 'on' : ''}" onclick="CP.fn.expPeriodo(true)">Tudo</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        ${EXPORTS.map(([k, l]) => `<button class="btn-sec" onclick="CP.fn.exportar('${k}')"><i class="ti ti-download"></i> ${l}</button>`).join('')}
+      </div>
+      <button class="btn-go" style="margin-top:8px" onclick="CP.fn.exportar('tudo')"><i class="ti ti-database-export"></i> Baixar todos</button>
     </div>`;
 }
+
+/* ============ exportar CSV ============ */
+const EXPORTS = [['vendas', 'Vendas'], ['itens', 'Peças vendidas'], ['pagamentos', 'Pagamentos'], ['lancamentos', 'Lançamentos'], ['clientes', 'Clientes'], ['produtos', 'Produtos']];
+fn.expPeriodo = tudo => { F.expTudo = tudo; relatorios(); };
+const celula = v => {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'number') return String(v).replace('.', ',');
+  if (typeof v === 'boolean') return v ? 'sim' : 'não';
+  const t = String(v);
+  return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+function baixarCSV(nome, linhas, colunas) {
+  const num = new Set(colunas.filter(([, , t]) => t === 'n').map(([k]) => k));
+  const txt = [colunas.map(c => c[1]).join(';'), ...linhas.map(l => colunas.map(([k]) => celula(num.has(k) && l[k] !== null && l[k] !== undefined ? Number(l[k]) : l[k])).join(';'))].join('\r\n');
+  const blob = new Blob(['\ufeff' + txt], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const COLS = {
+  vendas: [['numero', 'Venda'], ['data', 'Data'], ['cliente_nome', 'Cliente'], ['cliente_telefone', 'Telefone'], ['vendedor_email', 'Vendedora'], ['canal', 'Canal'], ['acao_nome', 'Ação'], ['embaixadora_nome', 'Embaixadora'], ['grupo_nome', 'Grupo'],
+    ['pecas', 'Peças', 'n'], ['vestidos', 'Vestidos', 'n'], ['subtotal', 'Subtotal', 'n'], ['desconto_pct', 'Desconto %', 'n'], ['desconto_valor', 'Desconto R$', 'n'], ['frete_cobrado', 'Frete cobrado', 'n'], ['frete_custo', 'Frete pago', 'n'],
+    ['total', 'Total', 'n'], ['pago', 'Pago', 'n'], ['taxas', 'Taxas', 'n'], ['liquido', 'Recebido líquido', 'n'], ['saldo', 'Saldo em aberto', 'n'], ['custo_pecas', 'Custo das peças', 'n'], ['status_pagamento', 'Status'], ['retirado', 'Retirado/enviado'], ['cancelada', 'Cancelada'], ['obs', 'Obs']],
+  itens: [['venda_numero', 'Venda'], ['venda_data', 'Data'], ['tipo', 'Tipo'], ['descricao', 'Peça'], ['colecao', 'Coleção'], ['qtd', 'Qtd', 'n'], ['preco_unit', 'Preço unit.', 'n'], ['custo_unit', 'Custo unit.', 'n'], ['cancelada', 'Venda cancelada']],
+  pagamentos: [['venda_numero', 'Venda'], ['data', 'Data'], ['forma_nome', 'Forma'], ['parcelas', 'Parcelas', 'n'], ['valor', 'Valor', 'n'], ['taxa_pct', 'Taxa %', 'n'], ['taxa_valor', 'Taxa R$', 'n'], ['valor_liquido', 'Líquido', 'n'], ['conta', 'Conta'], ['cancelada', 'Venda cancelada']],
+  lancamentos: [['data_vencimento', 'Vencimento'], ['data_pagamento', 'Pagamento'], ['tipo', 'Tipo'], ['origem', 'Origem'], ['descricao', 'Descrição'], ['categoria_nome', 'Categoria'], ['entra_no_resultado', 'Entra no resultado'], ['valor', 'Valor', 'n'], ['status_efetivo', 'Status'], ['conta_nome', 'Conta'], ['conta_titular', 'Titular'], ['socia', 'Sócia'], ['obs', 'Obs']],
+  clientes: [['nome', 'Nome'], ['telefone', 'Telefone'], ['origem', 'Como conheceu'], ['cep', 'CEP'], ['endereco', 'Rua'], ['numero', 'Número'], ['complemento', 'Complemento'], ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF'], ['obs', 'Obs'], ['created_at', 'Cadastrada em']],
+  produtos: [['tipo', 'Tipo'], ['nome', 'Nome'], ['colecao', 'Coleção'], ['preco', 'Preço', 'n'], ['custo', 'Custo', 'n'], ['ativo', 'Ativo']],
+};
+async function dadosExport(k, ini, fim) {
+  const per = qry => ini ? qry.gte(k === 'lancamentos' ? 'data_vencimento' : 'data', ini).lte(k === 'lancamentos' ? 'data_vencimento' : 'data', fim) : qry;
+  if (k === 'vendas') {
+    const [vs, mg] = await Promise.all([q(per(sb.from('v_vendas').select('*')).order('numero').range(0, 99999)), q(per(sb.from('v_vendas_margem').select('id,custo_pecas')).range(0, 99999))]);
+    const m = Object.fromEntries(mg.map(x => [x.id, x.custo_pecas]));
+    return vs.map(v => ({ ...v, canal: label(CANAIS, v.canal), custo_pecas: m[v.id] ?? null }));
+  }
+  if (k === 'itens') {
+    let qry = sb.from('venda_itens').select('*, vendas!inner(numero,data,cancelada), venda_item_custos(custo_unit)');
+    if (ini) qry = qry.gte('vendas.data', ini).lte('vendas.data', fim);
+    const l = await q(qry.range(0, 99999));
+    return l.map(i => ({ ...i, venda_numero: i.vendas.numero, venda_data: i.vendas.data, cancelada: i.vendas.cancelada, custo_unit: (Array.isArray(i.venda_item_custos) ? i.venda_item_custos[0] : i.venda_item_custos)?.custo_unit ?? null }))
+      .sort((a, b) => a.venda_numero - b.venda_numero);
+  }
+  if (k === 'pagamentos') {
+    const l = await q(per(sb.from('pagamentos').select('*, vendas!inner(numero,cancelada)')).order('data').range(0, 99999));
+    return l.map(p => ({ ...p, venda_numero: p.vendas.numero, cancelada: p.vendas.cancelada, conta: contaNome(p.conta_id) }));
+  }
+  if (k === 'lancamentos') return q(per(sb.from('v_lancamentos').select('*')).order('data_vencimento').range(0, 99999));
+  if (k === 'clientes') return (await q(sb.from('clientes').select('*').order('nome').range(0, 99999))).map(c => ({ ...c, origem: c.origem ? label(ORIGENS_CLIENTE, c.origem) : '' }));
+  if (k === 'produtos') return S.produtos;
+}
+fn.exportar = async k => {
+  const ini = F.expTudo ? null : `${F.ano}-01-01`, fim = `${F.ano}-12-31`;
+  const suf = F.expTudo ? 'completo' : F.ano;
+  const lista = k === 'tudo' ? EXPORTS.map(e => e[0]) : [k];
+  toast('Preparando arquivo…');
+  try {
+    for (const x of lista) {
+      const linhas = await dadosExport(x, ini, fim);
+      baixarCSV(`casa-penna-${x}-${suf}.csv`, linhas, COLS[x]);
+      if (lista.length > 1) await new Promise(r => setTimeout(r, 400));
+    }
+    toast(lista.length > 1 ? `${lista.length} arquivos baixados` : 'Arquivo baixado');
+  } catch (e) { toast('Não foi possível exportar', true); }
+};
 
 /* ============ devolução às sócias ============ */
 const SOC = { lista: [], valores: [], devs: [] };

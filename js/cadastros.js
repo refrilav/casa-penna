@@ -1,6 +1,7 @@
-import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=14';
-import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=14';
-import { S, CP, carregarCadastros } from './state.js?v=14';
+import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=15';
+import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=15';
+import { S, CP, carregarCadastros } from './state.js?v=15';
+import { camposEndereco, lerEndereco, temEndereco } from './clientes.js?v=15';
 
 const cd = (CP.cd = {});
 const ABAS = [
@@ -94,7 +95,6 @@ cd.prod = id => {
 const F_CLI = [
   { k: 'nome', l: 'Nome', t: 'text' },
   { k: 'telefone', l: 'Telefone (WhatsApp)', t: 'tel' },
-  { k: 'cidade', l: 'Cidade', t: 'text' },
   { k: 'origem', l: 'Como conheceu', t: 'select', opts: ORIGENS_CLIENTE, vazio: 'Não informado' },
   { k: 'obs', l: 'Observações', t: 'textarea' },
 ];
@@ -108,25 +108,36 @@ function listaCli() {
   const t = semAcento(buscaCli), d = digitos(buscaCli);
   const l = S.clientes.filter(c => !buscaCli || semAcento(c.nome).includes(t) || (d.length >= 3 && digitos(c.telefone).includes(d)));
   $('cd-cli').innerHTML = `<div class="card-title">${l.length} cliente${l.length === 1 ? '' : 's'}</div>` +
-    (l.slice(0, 200).map(c => `<div class="item click" onclick="CP.cd.cli('${c.id}')"><div class="im"><div class="in">${esc(c.nome)}</div>
-      <div class="is">${esc(fone(c.telefone)) || 'sem telefone'}${c.cidade ? ' · ' + esc(c.cidade) : ''}${c.origem ? ' · ' + label(ORIGENS_CLIENTE, c.origem) : ''}</div></div></div>`).join('') || '<div class="empty">Nenhuma cliente.</div>');
+    (l.slice(0, 200).map(c => `<div class="item click" onclick="CP.cl.historico('${c.id}')"><div class="im"><div class="in">${esc(c.nome)}</div>
+      <div class="is">${esc(fone(c.telefone)) || 'sem telefone'}${c.cidade ? ' · ' + esc(c.cidade) : ''}${c.origem ? ' · ' + label(ORIGENS_CLIENTE, c.origem) : ''}${temEndereco(c) ? ' · <i class="ti ti-map-pin"></i>' : ''}</div></div>
+      <i class="ti ti-chevron-right" style="color:var(--text3)"></i></div>`).join('') || '<div class="empty">Nenhuma cliente.</div>');
 }
 cd.buscaCli = v => { buscaCli = v; listaCli(); };
 cd.cli = id => {
   const c = id ? S.clientes.find(x => x.id === id) : {};
+  const extra = `<div class="card-title" style="margin-top:14px">Endereço para envio <span class="right" style="text-transform:none;letter-spacing:0">opcional</span></div>
+    ${camposEndereco(c, 'cde')}
+    ${id ? `<button class="btn-danger" style="margin-top:8px" onclick="CP.cd.apagarCli('${id}')">Excluir cliente</button>` : ''}`;
   formModal(id ? 'Editar cliente' : 'Nova cliente', F_CLI, c, async o => {
     if (!o.nome) { toast('Informe o nome', true); throw 0; }
     if (o.telefone && o.telefone.length < 10) { toast('Telefone incompleto: use DDD + número', true); throw 0; }
+    Object.assign(o, lerEndereco('cde'));
+    let cid = id;
     if (id) await q(sb.from('clientes').update(o).eq('id', id));
-    else await q(sb.from('clientes').insert(o));
-    await depois('Cliente salva');
-  }, id ? `<button class="btn-danger" style="margin-top:8px" onclick="CP.cd.apagarCli('${id}')">Excluir cliente</button>` : '');
+    else cid = (await q(sb.from('clientes').insert(o).select('id').single())).id;
+    fecharModal(); toast('Cliente salva');
+    await carregarCadastros();
+    if (S.tela === 'cadastros') telaCadastros();
+    if (id) CP.cl.historico(cid);
+  }, extra);
 };
 cd.apagarCli = async id => {
   if (!confirm('Excluir esta cliente? Só é possível se ela não tiver vendas.')) return;
   const { error } = await sb.from('clientes').delete().eq('id', id);
   if (error) return toast(/foreign key/i.test(error.message) ? 'Essa cliente tem vendas e não pode ser excluída.' : error.message, true);
-  await depois('Cliente excluída');
+  fecharModal(); toast('Cliente excluída');
+  await carregarCadastros();
+  if (S.tela === 'cadastros') telaCadastros();
 };
 
 /* ============ formas de pagamento e taxas ============ */
@@ -284,7 +295,7 @@ async function equipe() {
     add('Adicionar pessoa', 'CP.cd.membro()') + `<div class="card" id="cd-eq"><div class="loading">Carregando…</div></div>`;
   MEMBROS = await q(sb.from('membros').select('*').order('nome'));
   $('cd-eq').innerHTML = MEMBROS.map(m => `<div class="item click" onclick="CP.cd.membro('${esc(m.email)}')"><div class="im"><div class="in">${esc(m.nome)}${off(m.ativo)}</div>
-    <div class="is">${esc(m.email)}</div></div><span class="badge ${m.papel === 'admin' ? 'bp' : 'bb'}">${m.papel === 'admin' ? 'administradora' : 'vendedora'}</span></div>`).join('');
+    <div class="is">${esc(m.email)}${Number(m.comissao_pct) > 0 ? ` · comissão ${inputNum(m.comissao_pct)}%` : ''}</div></div><span class="badge ${m.papel === 'admin' ? 'bp' : 'bb'}">${m.papel === 'admin' ? 'administradora' : 'vendedora'}</span></div>`).join('');
 }
 cd.membro = email => {
   const m = email ? MEMBROS.find(x => x.email === email) : { papel: 'vendedora', ativo: true };
@@ -292,10 +303,12 @@ cd.membro = email => {
     ...(email ? [] : [{ k: 'email', l: 'E-mail', t: 'email' }]),
     { k: 'nome', l: 'Nome', t: 'text' },
     { k: 'papel', l: 'Acesso', t: 'select', opts: [['vendedora', 'Vendedora'], ['admin', 'Administradora']] },
+    { k: 'comissao_pct', l: 'Comissão sobre as vendas (%)', t: 'num', hint: 'Calculada sobre o valor das peças já com desconto, sem o frete. Deixe 0 para quem não recebe comissão.' },
     { k: 'ativo', l: 'Acesso liberado', t: 'bool' },
   ];
   formModal(email ? 'Editar acesso' : 'Adicionar pessoa', fields, m, async o => {
     if (!o.nome) { toast('Informe o nome', true); throw 0; }
+    o.comissao_pct = Math.min(100, Math.max(0, o.comissao_pct || 0));
     if (email) {
       if (email === S.email && (o.papel !== 'admin' || !o.ativo)) { toast('Você não pode tirar o próprio acesso de administradora', true); throw 0; }
       await q(sb.from('membros').update(o).eq('email', email));

@@ -1,6 +1,6 @@
-import { sb, TIPOS_ACAO } from './config.js?v=14';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=14';
-import { S, CP } from './state.js?v=14';
+import { sb, TIPOS_ACAO } from './config.js?v=15';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=15';
+import { S, CP } from './state.js?v=15';
 
 const mk = (CP.mk = {});
 let vistaSalva = 'grade';

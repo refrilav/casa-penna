@@ -1,6 +1,7 @@
-import { sb, CANAIS } from './config.js?v=14';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=14';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta, contaNome } from './state.js?v=14';
+import { sb, CANAIS } from './config.js?v=15';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=15';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta, contaNome } from './state.js?v=15';
+import { enderecoTexto } from './clientes.js?v=15';
 
 const vd = (CP.vd = {});
 const F = { mes: hoje().slice(0, 7), filtro: 'mes', busca: '' };
@@ -79,11 +80,12 @@ vd.abrir = async id => {
   const liquido = Number(v.liquido);
   abrirModal(`<h3>Venda #${v.numero} <button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
     <div class="card" style="margin:0 0 10px">
-      <div class="in" style="font-size:16px">${esc(v.cliente_nome)}</div>
+      <div class="in click" style="font-size:16px;cursor:pointer;color:var(--c1)" onclick="CP.cl.historico('${v.cliente_id}','${v.id}')">${esc(v.cliente_nome)} <i class="ti ti-chevron-right" style="font-size:14px"></i></div>
       <div class="is">${esc(fone(v.cliente_telefone))}</div>
       <div class="is" style="margin-top:6px">${dataBR(v.data)} · ${label(CANAIS, v.canal)} · vendida por ${esc(v.vendedor_email)}</div>
       <div style="margin-top:8px">${badgeStatus(v)}</div>
       ${v.obs ? `<div class="is" style="margin-top:8px">Obs.: ${esc(v.obs)}</div>` : ''}
+      ${v.canal === 'online' ? (() => { const c = S.clientes.find(x => x.id === v.cliente_id); const t = enderecoTexto(c); return t ? `<div class="info" style="white-space:pre-line;margin:10px 0 0"><b>Enviar para:</b>\n${esc(t)}</div>` : `<div class="warn" style="margin:10px 0 0">Cliente sem endereço de envio cadastrado.</div>`; })() : ''}
     </div>
     <div class="card" style="margin:0 0 10px">
       <div class="card-title">Peças</div>
@@ -114,10 +116,12 @@ vd.abrir = async id => {
     </div>` : ''}
     ${!v.cancelada ? `<div class="card" style="margin:0 0 10px"><div class="toggle" onclick="CP.vd.retirado('${v.id}',${!v.retirado})"><span>${v.canal === 'online' ? 'Pedido enviado' : 'Cliente já levou as peças'}</span>${sw(v.retirado)}</div></div>` : ''}
     ${isAdmin() ? `<div class="mact">
+      ${!v.cancelada ? `<button class="btn-go" onclick="CP.vd.editar('${v.id}')"><i class="ti ti-pencil"></i> Editar venda</button>` : ''}
       <button class="btn-sec" onclick="CP.vd.cancelar('${v.id}',${!v.cancelada})">${v.cancelada ? 'Reativar venda' : 'Cancelar venda'}</button>
       <button class="btn-danger" onclick="CP.vd.excluir('${v.id}',${v.numero})">Excluir venda</button></div>` : ''}`);
 };
 
+vd.editar = id => { fecharModal(); CP.ir('nova', id); };
 vd.taxa = (pagId, vendaId, valor, taxa, manual) => {
   abrirModal(`<h3>Taxa deste pagamento<button class="iconbtn x" onclick="CP.vd.abrir('${vendaId}')"><i class="ti ti-arrow-left"></i></button></h3>
     <div class="info">Use quando a InfinitePay cobrou um valor diferente do calculado pela tabela. Digite a taxa exata que aparece no app para esta venda.</div>
