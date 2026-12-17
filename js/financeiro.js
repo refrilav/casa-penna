@@ -1,0 +1,364 @@
+import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js';
+import { S, CP } from './state.js';
+
+const fn = (CP.fn = {});
+const F = { aba: 'resumo', mes: hoje().slice(0, 7), tipo: 'todos', ano: hoje().slice(0, 4) };
+const ABAS = [['resumo', 'Resumo do mês'], ['lancamentos', 'Lançamentos'], ['pagar', 'A pagar e receber'], ['relatorios', 'Relatórios']];
+const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+export function telaFinanceiro() {
+  $('view').innerHTML = `<div class="page-title">Financeiro</div>
+    <div class="tabs">${ABAS.map(([k, l]) => `<button class="chip sm ${F.aba === k ? 'on' : ''}" onclick="CP.fn.aba('${k}')">${l}</button>`).join('')}</div>
+    <div id="fn-corpo"><div class="loading">Carregando…</div></div>`;
+  ({ resumo, lancamentos, pagar, relatorios })[F.aba]();
+}
+fn.aba = a => { F.aba = a; telaFinanceiro(); };
+fn.mes = n => { F.mes = somaMes(F.mes, n); telaFinanceiro(); };
+fn.ano = n => { F.ano = String(Number(F.ano) + n); telaFinanceiro(); };
+
+const barraMes = () => `<div class="sec" style="display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:12px">
+  <button class="iconbtn" onclick="CP.fn.mes(-1)"><i class="ti ti-chevron-left"></i></button>
+  <b style="font-family:Lora,serif;font-size:16px;min-width:150px;text-align:center;text-transform:capitalize">${mesNome(F.mes)}</b>
+  <button class="iconbtn" onclick="CP.fn.mes(1)"><i class="ti ti-chevron-right"></i></button></div>`;
+const soma = (l, k = 'valor') => l.reduce((s, x) => s + Number(x[k] || 0), 0);
+const noMes = (d, ym) => d && d.startsWith(ym);
+const statusBadge = s => ({ pago: '<span class="badge bg">pago</span>', em_aberto: '<span class="badge ba">em aberto</span>', vencido: '<span class="badge br">vencido</span>', cancelado: '<span class="badge bgr">cancelado</span>' }[s] || '');
+
+async function lancsEntre(ini, fim) {
+  return q(sb.from('v_lancamentos').select('*').gte('data_vencimento', ini).lte('data_vencimento', fim).order('data_vencimento').range(0, 9999));
+}
+
+/* ============ resumo do mês ============ */
+async function resumo() {
+  const ini = F.mes + '-01', fim = fimMes(F.mes);
+  // pega um mês antes e depois para pegar o que venceu num mês e foi pago em outro
+  const [lancs, vendas, vencidas] = await Promise.all([
+    lancsEntre(somaMes(F.mes, -2) + '-01', fimMes(somaMes(F.mes, 2))),
+    q(sb.from('v_vendas').select('id,total,taxas,cliente_id,cancelada').gte('data', ini).lte('data', fim).range(0, 9999)),
+    q(sb.from('v_lancamentos').select('id,valor').eq('tipo', 'saida').eq('status', 'em_aberto').lt('data_vencimento', hoje()).range(0, 9999)),
+  ]);
+  const ok = lancs.filter(l => l.status_efetivo !== 'cancelado');
+  const recebido = soma(ok.filter(l => l.tipo === 'entrada' && l.status_efetivo === 'pago' && noMes(l.data_efetiva, F.mes)));
+  const pagoMes = soma(ok.filter(l => l.tipo === 'saida' && l.status_efetivo === 'pago' && noMes(l.data_efetiva, F.mes)));
+  const aReceber = soma(ok.filter(l => l.tipo === 'entrada' && l.status_efetivo !== 'pago' && noMes(l.data_vencimento, F.mes)));
+  const aPagar = soma(ok.filter(l => l.tipo === 'saida' && l.status_efetivo !== 'pago' && noMes(l.data_vencimento, F.mes)));
+
+  const vs = vendas.filter(v => !v.cancelada);
+  const fat = soma(vs, 'total'), taxas = soma(vs, 'taxas');
+  const despMes = ok.filter(l => l.tipo === 'saida' && noMes(l.data_vencimento, F.mes));
+  const porGrupo = {};
+  despMes.forEach(l => { const g = l.categoria_nome || 'Sem categoria'; porGrupo[g] = (porGrupo[g] || 0) + Number(l.valor); });
+  const totDesp = soma(despMes);
+  const resultado = fat - taxas - totDesp;
+  const outrasEntradas = soma(ok.filter(l => l.tipo === 'entrada' && l.origem === 'manual' && noMes(l.data_vencimento, F.mes)));
+
+  $('fn-corpo').innerHTML = barraMes() + `
+    ${vencidas.length ? `<div class="sec"><div class="warn" style="cursor:pointer" onclick="CP.fn.aba('pagar')"><b>${vencidas.length} conta${vencidas.length === 1 ? '' : 's'} vencida${vencidas.length === 1 ? '' : 's'}</b> · ${brl(soma(vencidas))}. Toque para ver.</div></div>` : ''}
+    <div class="card">
+      <div class="card-title"><i class="ti ti-wallet"></i> Caixa do mês</div>
+      <div class="metrics" style="margin:0">
+        <div class="metric mg"><div class="ml">Entrou</div><div class="mv">${brl(recebido)}</div></div>
+        <div class="metric mp"><div class="ml">Saiu</div><div class="mv">${brl(pagoMes)}</div></div>
+        <div class="metric mb"><div class="ml">Saldo</div><div class="mv">${brl(recebido - pagoMes)}</div></div>
+      </div>
+      ${aReceber || aPagar ? `<div class="row" style="margin-top:10px"><span class="muted">Ainda a receber neste mês</span><span>${brl(aReceber)}</span></div>
+      <div class="row"><span class="muted">Ainda a pagar neste mês</span><span>${brl(aPagar)}</span></div>` : ''}
+    </div>
+    <div class="card">
+      <div class="card-title"><i class="ti ti-report-money"></i> Resultado do mês</div>
+      <div class="row"><span>Vendas (${new Set(vs.map(v => v.cliente_id)).size} clientes)</span><span>${brl(fat)}</span></div>
+      ${outrasEntradas ? `<div class="row"><span>Outras entradas</span><span>${brl(outrasEntradas)}</span></div>` : ''}
+      <div class="row"><span class="muted">(−) Taxas de cartão</span><span>− ${brl(taxas)}</span></div>
+      ${Object.entries(porGrupo).sort((a, b) => b[1] - a[1]).map(([g, v]) => `<div class="row"><span class="muted">(−) ${esc(g)}</span><span>− ${brl(v)}</span></div>`).join('')}
+      <div class="row tot"><span>Resultado</span><span style="color:var(--${resultado + outrasEntradas >= 0 ? 'c2' : 'c5'})">${brl(resultado + outrasEntradas)}</span></div>
+      <div class="is" style="margin-top:8px">Vendas pela data da venda; despesas pela data de vencimento. Impostos entram quando você lança a guia do Simples (estimativa: ${brl(fat * 0.06)} a 6%).</div>
+    </div>
+    <div class="sec" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <button class="btn-sec" onclick="CP.fn.novo('saida')"><i class="ti ti-minus"></i> Nova despesa</button>
+      <button class="btn-sec" onclick="CP.fn.novo('entrada')"><i class="ti ti-plus"></i> Outra entrada</button>
+    </div>`;
+}
+
+/* ============ lançamentos do mês ============ */
+async function lancamentos() {
+  const lancs = await lancsEntre(F.mes + '-01', fimMes(F.mes));
+  const l = lancs.filter(x => F.tipo === 'todos' || x.tipo === F.tipo);
+  const ent = soma(lancs.filter(x => x.tipo === 'entrada' && x.status_efetivo !== 'cancelado'));
+  const sai = soma(lancs.filter(x => x.tipo === 'saida' && x.status_efetivo !== 'cancelado'));
+  const porDia = {};
+  l.forEach(x => (porDia[x.data_vencimento] = porDia[x.data_vencimento] || []).push(x));
+  $('fn-corpo').innerHTML = barraMes() + `
+    <div class="metrics" style="grid-template-columns:1fr 1fr">
+      <div class="metric mg"><div class="ml">Entradas do mês</div><div class="mv">${brl(ent)}</div></div>
+      <div class="metric mp"><div class="ml">Saídas do mês</div><div class="mv">${brl(sai)}</div></div></div>
+    <div class="tabs">
+      ${[['todos', 'Todos'], ['entrada', 'Entradas'], ['saida', 'Saídas']].map(([k, t]) => `<button class="chip sm ${F.tipo === k ? 'on' : ''}" onclick="CP.fn.tipo('${k}')">${t}</button>`).join('')}
+    </div>
+    <div class="sec" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+      <button class="btn-sec" onclick="CP.fn.novo('saida')"><i class="ti ti-minus"></i> Nova despesa</button>
+      <button class="btn-sec" onclick="CP.fn.novo('entrada')"><i class="ti ti-plus"></i> Outra entrada</button>
+    </div>
+    <div class="card">${Object.keys(porDia).length ? Object.entries(porDia).map(([d, xs]) => `<div class="is" style="text-transform:uppercase;letter-spacing:.5px;padding:8px 0 2px">${dataBR(d)}</div>${xs.map(linhaLanc).join('')}`).join('') : '<div class="empty">Nenhum lançamento neste mês.</div>'}</div>
+    <div class="is" style="padding:0 20px">Lançamentos pela data de vencimento. Entradas de vendas no cartão aparecem no mês em que o dinheiro cai.</div>`;
+}
+fn.tipo = t => { F.tipo = t; lancamentos(); };
+
+function linhaLanc(l) {
+  const ent = l.tipo === 'entrada';
+  return `<div class="item click" onclick="CP.fn.abrir('${l.id}')"><div class="im"><div class="in">${esc(l.descricao)}</div>
+    <div class="is">${esc(l.categoria_nome || 'Sem categoria')}${l.acao_nome ? ' · ' + esc(l.acao_nome) : ''} · ${statusBadge(l.status_efetivo)}</div></div>
+    <div class="iv ${ent ? 'g' : 'r'}" ${l.status_efetivo === 'cancelado' ? 'style="text-decoration:line-through;opacity:.5"' : ''}>${ent ? '' : '− '}${brl(l.valor)}</div></div>`;
+}
+
+/* ============ a pagar e a receber ============ */
+async function pagar() {
+  const [abertas, receber] = await Promise.all([
+    q(sb.from('v_lancamentos').select('*').eq('tipo', 'saida').eq('status', 'em_aberto').order('data_vencimento').range(0, 9999)),
+    q(sb.from('v_lancamentos').select('*').eq('tipo', 'entrada').eq('status', 'em_aberto').gt('data_vencimento', hoje()).order('data_vencimento').range(0, 9999)),
+  ]);
+  const venc = abertas.filter(l => l.status_efetivo === 'vencido');
+  const prox = abertas.filter(l => l.status_efetivo !== 'vencido');
+  const porMes = {};
+  receber.forEach(l => { const m = l.data_vencimento.slice(0, 7); porMes[m] = (porMes[m] || 0) + Number(l.valor); });
+  const linhaPagar = l => `<div class="item"><div class="im click" onclick="CP.fn.abrir('${l.id}')" style="cursor:pointer"><div class="in">${esc(l.descricao)}</div>
+      <div class="is">${dataBR(l.data_vencimento)} · ${esc(l.categoria_nome || 'Sem categoria')}</div></div>
+      <div class="iv r">${brl(l.valor)}</div>
+      <button class="chip sm" onclick="CP.fn.pagarRapido('${l.id}')">Pagar</button></div>`;
+  $('fn-corpo').innerHTML = `
+    <div class="sec" style="margin-bottom:12px"><button class="btn-sec" onclick="CP.fn.novo('saida')"><i class="ti ti-plus"></i> Nova conta a pagar</button></div>
+    ${venc.length ? `<div class="card" style="border-color:var(--c5)"><div class="card-title" style="color:var(--c5)"><i class="ti ti-alert-triangle"></i> Vencidas <span class="right">${brl(soma(venc))}</span></div>${venc.map(linhaPagar).join('')}</div>` : ''}
+    <div class="card"><div class="card-title"><i class="ti ti-calendar-due"></i> A pagar <span class="right">${brl(soma(prox))}</span></div>
+      ${prox.length ? prox.map(linhaPagar).join('') : '<div class="empty">Nenhuma conta em aberto.</div>'}</div>
+    <div class="card"><div class="card-title"><i class="ti ti-cash"></i> A receber (cartão e outras) <span class="right">${brl(soma(receber))}</span></div>
+      ${Object.keys(porMes).length ? Object.entries(porMes).map(([m, v]) => `<div class="row"><span style="text-transform:capitalize">${mesNome(m)}</span><span>${brl(v)}</span></div>`).join('') : '<div class="empty">Nada a receber.</div>'}
+      <div class="is" style="margin-top:8px">Saldo em aberto de vendas (Pix parcelado, grupos) fica em Vendas → Com saldo em aberto.</div></div>`;
+}
+fn.pagarRapido = async id => {
+  await q(sb.from('lancamentos').update({ status: 'pago', data_pagamento: hoje() }).eq('id', id));
+  toast('Conta paga');
+  telaFinanceiro();
+};
+
+/* ============ formulário de lançamento ============ */
+const cats = tipo => (S.categorias || []).filter(c => c.tipo === tipo && c.ativo);
+fn.novo = tipo => form({ tipo, data_vencimento: hoje(), status: tipo === 'entrada' ? 'pago' : 'em_aberto' });
+
+fn.abrir = async id => {
+  const l = (await q(sb.from('v_lancamentos').select('*').eq('id', id).single()));
+  if (l.origem !== 'manual') {
+    abrirModal(`<h3>${esc(l.descricao)}<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+      <div class="card" style="margin:0 0 10px">
+        <div class="row"><span class="muted">Valor</span><b>${brl(l.valor)}</b></div>
+        ${l.valor_bruto && Number(l.valor_bruto) !== Number(l.valor) ? `<div class="row"><span class="muted">Valor bruto (antes da taxa)</span><span>${brl(l.valor_bruto)}</span></div>` : ''}
+        <div class="row"><span class="muted">Data</span><span>${dataBR(l.data_vencimento)}</span></div>
+        <div class="row"><span class="muted">Situação</span><span>${statusBadge(l.status_efetivo)}</span></div>
+      </div>
+      <div class="info">Lançamento criado automaticamente pela venda #${l.venda_numero}. Para mudar, edite o pagamento ou a venda.</div>
+      <div class="mact"><button class="btn-sec" onclick="CP.fecharModal();CP.vd.abrir('${l.venda_id}')">Abrir venda #${l.venda_numero}</button></div>`);
+    return;
+  }
+  form(l);
+};
+
+function form(l) {
+  const novo = !l.id;
+  const ent = l.tipo === 'entrada';
+  const pago = l.status === 'pago';
+  abrirModal(`<h3>${novo ? (ent ? 'Nova entrada' : 'Nova despesa') : 'Editar lançamento'}<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="field"><label>Descrição</label><input id="lf-desc" value="${esc(l.descricao)}" placeholder="${ent ? 'Ex.: Aluguel de traje' : 'Ex.: Tecido loja X'}"></div>
+    <div class="r2">
+      <div class="field"><label>${novo ? 'Valor total' : 'Valor'} (R$)</label><input id="lf-valor" inputmode="decimal" value="${inputNum(l.valor)}"></div>
+      <div class="field"><label>${pago && !novo ? 'Vencimento' : 'Vencimento'}</label><input id="lf-venc" type="date" value="${l.data_vencimento}"></div>
+    </div>
+    <div class="field"><label>Categoria</label><select id="lf-cat"><option value="">Sem categoria</option>${cats(l.tipo).map(c => `<option value="${c.id}" ${l.categoria_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+    <div class="field"><label>Ação de marketing (opcional)</label><select id="lf-acao"><option value="">Nenhuma</option>${S.acoes.map(a => `<option value="${a.id}" ${l.acao_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select>
+      <span class="hint">Ligue gastos de marketing à ação para ver quanto cada ação custou e vendeu.</span></div>
+    <div class="toggle" onclick="CP.fn.tgPago()"><span>${ent ? 'Já recebi' : 'Já paguei'}</span><span id="lf-pago" data-on="${pago ? 1 : 0}">${sw(pago)}</span></div>
+    <div class="field" id="lf-dpag-w" style="${pago ? '' : 'display:none'}"><label>${ent ? 'Data do recebimento' : 'Data do pagamento'}</label><input id="lf-dpag" type="date" value="${l.data_pagamento || l.data_vencimento || hoje()}"></div>
+    ${novo ? `<div class="field"><label>Repetir</label><select id="lf-rep" onchange="CP.fn.rep()">
+        <option value="nao">Não repete</option><option value="parc">Parcelado (divide o valor)</option><option value="mensal">Todo mês (mesmo valor)</option></select></div>
+      <div class="field" id="lf-n-w" style="display:none"><label id="lf-n-l">Número de parcelas</label><input id="lf-n" inputmode="numeric" value="2"></div>` : ''}
+    <div class="field"><label>Observação</label><input id="lf-obs" value="${esc(l.obs)}"></div>
+    <div class="mact">
+      <button class="btn-go" id="lf-salvar" onclick="CP.fn.salvar('${l.id || ''}','${l.tipo}','${l.grupo || ''}')">Salvar</button>
+      ${!novo ? `<button class="btn-danger" onclick="CP.fn.excluir('${l.id}','${l.grupo || ''}')">Excluir</button>` : ''}
+    </div>`);
+}
+fn.tgPago = () => {
+  const el = $('lf-pago'); const on = el.dataset.on !== '1';
+  el.dataset.on = on ? '1' : '0'; el.innerHTML = sw(on);
+  $('lf-dpag-w').style.display = on ? '' : 'none';
+};
+fn.rep = () => {
+  const v = $('lf-rep').value;
+  $('lf-n-w').style.display = v === 'nao' ? 'none' : '';
+  $('lf-n-l').textContent = v === 'parc' ? 'Número de parcelas' : 'Quantos meses';
+};
+const somaDiasMes = (data, n) => {
+  // mesmo dia em meses seguintes (ajusta para o último dia quando o mês é menor)
+  const ym = somaMes(data.slice(0, 7), n);
+  const ult = Number(fimMes(ym).slice(8));
+  return `${ym}-${String(Math.min(Number(data.slice(8)), ult)).padStart(2, '0')}`;
+};
+fn.salvar = async (id, tipo, grupo) => {
+  const desc = $('lf-desc').value.trim();
+  const valor = r2(num($('lf-valor').value));
+  const venc = $('lf-venc').value;
+  if (!desc) return toast('Informe a descrição', true);
+  if (valor <= 0) return toast('Informe o valor', true);
+  if (!venc) return toast('Informe o vencimento', true);
+  const pago = $('lf-pago').dataset.on === '1';
+  const base = {
+    tipo, origem: 'manual', descricao: desc,
+    categoria_id: $('lf-cat').value || null, acao_id: $('lf-acao').value || null,
+    status: pago ? 'pago' : 'em_aberto', data_pagamento: pago ? ($('lf-dpag').value || venc) : null,
+    obs: $('lf-obs').value.trim() || null,
+  };
+  $('lf-salvar').disabled = true;
+  try {
+    if (id) {
+      await q(sb.from('lancamentos').update({ ...base, valor, data_vencimento: venc }).eq('id', id));
+    } else {
+      const rep = $('lf-rep').value;
+      const n = rep === 'nao' ? 1 : Math.min(60, Math.max(1, parseInt($('lf-n').value, 10) || 1));
+      const g = n > 1 ? crypto.randomUUID() : null;
+      const linhas = [];
+      let acum = 0;
+      for (let i = 0; i < n; i++) {
+        let v = valor;
+        if (rep === 'parc') { v = i < n - 1 ? r2(valor / n) : r2(valor - acum); acum = r2(acum + v); }
+        const d = somaDiasMes(venc, i);
+        linhas.push({
+          ...base, valor: v, data_vencimento: d, grupo: g,
+          descricao: n > 1 ? `${desc} (${i + 1}/${n})` : desc,
+          // só a primeira fica paga; as próximas ficam em aberto
+          status: i === 0 ? base.status : 'em_aberto', data_pagamento: i === 0 ? base.data_pagamento : null,
+        });
+      }
+      await q(sb.from('lancamentos').insert(linhas));
+    }
+    fecharModal(); toast('Lançamento salvo'); telaFinanceiro();
+  } catch (e) { $('lf-salvar').disabled = false; }
+};
+fn.excluir = async (id, grupo) => {
+  if (grupo) {
+    const todos = confirm('Este lançamento faz parte de uma série. OK = excluir este e os próximos em aberto da série. Cancelar = escolher só este.');
+    if (todos) {
+      const l = await q(sb.from('lancamentos').select('data_vencimento').eq('id', id).single());
+      await q(sb.from('lancamentos').delete().eq('grupo', grupo).gte('data_vencimento', l.data_vencimento).neq('status', 'pago'));
+      await q(sb.from('lancamentos').delete().eq('id', id));
+      fecharModal(); toast('Lançamentos excluídos'); return telaFinanceiro();
+    }
+  }
+  if (!confirm('Excluir este lançamento?')) return;
+  await q(sb.from('lancamentos').delete().eq('id', id));
+  fecharModal(); toast('Lançamento excluído'); telaFinanceiro();
+};
+
+/* ============ relatórios do ano ============ */
+async function relatorios() {
+  const ano = F.ano;
+  const [vendas, margem, lancs] = await Promise.all([
+    q(sb.from('v_vendas').select('id,data,total,taxas,desconto_valor,acao_id,cliente_id,cancelada,frete_custo,embalagem_custo').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).range(0, 9999)),
+    q(sb.from('v_vendas_margem').select('id,custo_pecas,cancelada,data').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).range(0, 9999)),
+    lancsEntre(`${Number(ano) - 1}-11-01`, `${Number(ano) + 1}-02-28`),
+  ]);
+  const vs = vendas.filter(v => !v.cancelada);
+  const ls = lancs.filter(l => l.status_efetivo !== 'cancelado');
+  const meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
+
+  // meta x realizado
+  const linhasMeta = meses.map((m, i) => {
+    const vm = vs.filter(v => v.data.startsWith(m));
+    const fat = soma(vm, 'total'), cli = new Set(vm.map(v => v.cliente_id)).size;
+    const metaCli = META_CLIENTES_MES[m] || 0;
+    return { m: MES_CURTO[i], fat, cli, meta: metaCli * TICKET_META, metaCli };
+  });
+  const fatAno = soma(vs, 'total'), metaAno = META_ANO[ano] || 0;
+  const maxFat = Math.max(1, ...linhasMeta.map(l => Math.max(l.fat, l.meta)));
+
+  // fluxo de caixa
+  let acum = 0;
+  const fluxo = meses.map((m, i) => {
+    const e = soma(ls.filter(l => l.tipo === 'entrada' && l.status_efetivo === 'pago' && noMes(l.data_efetiva, m)));
+    const s = soma(ls.filter(l => l.tipo === 'saida' && l.status_efetivo === 'pago' && noMes(l.data_efetiva, m)));
+    acum += e - s;
+    return { m: MES_CURTO[i], e, s, saldo: e - s, acum };
+  });
+
+  // despesas por categoria
+  const despAno = ls.filter(l => l.tipo === 'saida' && noMes(l.data_vencimento, ano));
+  const porCat = {};
+  despAno.forEach(l => { const c = l.categoria_nome || 'Sem categoria'; porCat[c] = (porCat[c] || 0) + Number(l.valor); });
+  const totDesp = soma(despAno);
+
+  // margem das vendas
+  const custoPecas = soma(margem.filter(m => !m.cancelada), 'custo_pecas');
+  const taxas = soma(vs, 'taxas');
+  const envio = vs.reduce((s, v) => s + Number(v.frete_custo) + Number(v.embalagem_custo), 0);
+  const descontos = soma(vs, 'desconto_valor');
+
+  // por ação
+  const porAcao = S.acoes.map(a => {
+    const va = vs.filter(v => v.acao_id === a.id);
+    const gastos = soma(ls.filter(l => l.tipo === 'saida' && l.acao_id === a.id && noMes(l.data_vencimento, ano)));
+    return { a, n: va.length, fat: soma(va, 'total'), desc: soma(va, 'desconto_valor'), gastos };
+  }).filter(x => x.n || x.gastos);
+
+  const td = 'style="text-align:right;padding:6px 4px"';
+  $('fn-corpo').innerHTML = `
+    <div class="sec" style="display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:12px">
+      <button class="iconbtn" onclick="CP.fn.ano(-1)"><i class="ti ti-chevron-left"></i></button>
+      <b style="font-family:Lora,serif;font-size:16px;min-width:80px;text-align:center">${ano}</b>
+      <button class="iconbtn" onclick="CP.fn.ano(1)"><i class="ti ti-chevron-right"></i></button></div>
+
+    <div class="card">
+      <div class="card-title"><i class="ti ti-target"></i> Meta × realizado ${metaAno ? `<span class="right">${brl(fatAno)} de ${brl(metaAno)}</span>` : ''}</div>
+      ${metaAno ? `<div class="prog" style="margin-bottom:12px"><div class="pf" style="width:${Math.min(100, fatAno / metaAno * 100)}%"></div></div>` : ''}
+      ${linhasMeta.map(l => `<div style="display:grid;grid-template-columns:34px 1fr 92px;gap:8px;align-items:center;padding:4px 0;font-size:13px">
+        <span class="muted" style="color:var(--text2)">${l.m}</span>
+        <div style="position:relative;height:14px;background:var(--surface2);border-radius:7px;overflow:hidden">
+          <div style="position:absolute;inset:0 auto 0 0;width:${l.fat / maxFat * 100}%;background:var(--c1);border-radius:7px"></div>
+          ${l.meta ? `<div style="position:absolute;top:0;bottom:0;left:${l.meta / maxFat * 100}%;width:2px;background:var(--text)"></div>` : ''}
+        </div>
+        <span style="text-align:right">${brl(l.fat)}</span></div>
+        ${l.metaCli ? `<div class="is" style="margin:-2px 0 4px 42px">${l.cli} de ${l.metaCli} clientes · meta ${brl(l.meta)}</div>` : ''}`).join('')}
+      <div class="is" style="margin-top:6px">Barra = faturado no mês · traço = meta do plano (clientes × ${brl(TICKET_META)}).</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><i class="ti ti-chart-arrows"></i> Margem das vendas</div>
+      <div class="row"><span>Vendas</span><span>${brl(fatAno)}</span></div>
+      <div class="row"><span class="muted">Descontos já concedidos (informativo)</span><span class="muted">${brl(descontos)}</span></div>
+      <div class="row"><span class="muted">(−) Taxas de cartão</span><span>− ${brl(taxas)}</span></div>
+      <div class="row"><span class="muted">(−) Custo das peças vendidas</span><span>− ${brl(custoPecas)}</span></div>
+      <div class="row"><span class="muted">(−) Frete e embalagem</span><span>− ${brl(envio)}</span></div>
+      <div class="row tot"><span>Margem de contribuição</span><span>${brl(fatAno - taxas - custoPecas - envio)}</span></div>
+      <div class="is" style="margin-top:6px">${fatAno ? `${Math.round((fatAno - taxas - custoPecas - envio) / fatAno * 100)}% das vendas sobram para pagar costureira, custos fixos, marketing, impostos e pró-labore.` : ''}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><i class="ti ti-arrows-exchange"></i> Fluxo de caixa (realizado)</div>
+      <table class="tx" style="font-size:13px"><tr style="color:var(--text2)"><td>Mês</td><td ${td}>Entrou</td><td ${td}>Saiu</td><td ${td}>Acumulado</td></tr>
+      ${fluxo.map(f => `<tr><td>${f.m}</td><td ${td}>${brl(f.e)}</td><td ${td}>${brl(f.s)}</td><td ${td}><b style="color:var(--${f.acum >= 0 ? 'c2' : 'c5'})">${brl(f.acum)}</b></td></tr>`).join('')}</table>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><i class="ti ti-chart-pie"></i> Despesas por categoria <span class="right">${brl(totDesp)}</span></div>
+      ${Object.keys(porCat).length ? Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div style="padding:5px 0">
+        <div class="row" style="padding:0"><span>${esc(c)}</span><span>${brl(v)}</span></div>
+        <div class="prog" style="height:6px;margin-top:4px"><div class="pf" style="width:${v / totDesp * 100}%"></div></div></div>`).join('') : '<div class="empty">Nenhuma despesa lançada neste ano.</div>'}
+    </div>
+
+    <div class="card">
+      <div class="card-title"><i class="ti ti-speakerphone"></i> Resultado por ação</div>
+      ${porAcao.length ? porAcao.map(x => `<div style="padding:8px 0;border-bottom:1px solid var(--border)">
+        <div class="in">${esc(x.a.nome)}</div>
+        <div class="row" style="padding:2px 0"><span class="muted">${x.n} venda${x.n === 1 ? '' : 's'}</span><span>${brl(x.fat)}</span></div>
+        <div class="row" style="padding:2px 0"><span class="muted">Descontos concedidos</span><span>${brl(x.desc)}</span></div>
+        <div class="row" style="padding:2px 0"><span class="muted">Gastos lançados na ação</span><span>${brl(x.gastos)}</span></div>
+        ${x.gastos + x.desc > 0 ? `<div class="is">Cada R$ 1 investido (gastos + descontos) trouxe ${brl(x.fat / (x.gastos + x.desc))} em vendas.</div>` : ''}
+      </div>`).join('') : '<div class="empty">Ainda sem vendas ou gastos ligados a ações.</div>'}
+    </div>`;
+}

@@ -5,7 +5,7 @@ import { S, CP, carregarCadastros } from './state.js';
 const cd = (CP.cd = {});
 const ABAS = [
   ['produtos', 'Produtos'], ['clientes', 'Clientes'], ['pagamentos', 'Pagamentos'], ['acoes', 'Ações e descontos'],
-  ['embaixadoras', 'Embaixadoras'], ['grupos', 'Grupos'], ['equipe', 'Equipe'],
+  ['embaixadoras', 'Embaixadoras'], ['grupos', 'Grupos'], ['categorias', 'Categorias do financeiro'], ['equipe', 'Equipe'],
 ];
 let aba = 'produtos';
 let buscaCli = '';
@@ -14,7 +14,7 @@ export function telaCadastros() {
   $('view').innerHTML = `<div class="page-title">Cadastros</div>
     <div class="tabs">${ABAS.map(([k, l]) => `<button class="chip sm ${aba === k ? 'on' : ''}" onclick="CP.cd.aba('${k}')">${l}</button>`).join('')}</div>
     <div id="cd-corpo"></div>`;
-  ({ produtos, clientes, pagamentos, acoes, embaixadoras, grupos, equipe })[aba]();
+  ({ produtos, clientes, pagamentos, acoes, embaixadoras, grupos, categorias, equipe })[aba]();
 }
 cd.aba = a => { aba = a; telaCadastros(); };
 
@@ -251,6 +251,27 @@ cd.grupo = id => {
     if (id) await q(sb.from('grupos').update(o).eq('id', id));
     else await q(sb.from('grupos').insert(o));
     await depois('Grupo salvo');
+  });
+};
+
+/* ============ categorias do financeiro ============ */
+const F_CAT = () => [
+  { k: 'nome', l: 'Nome', t: 'text' },
+  { k: 'tipo', l: 'Tipo', t: 'select', opts: [['saida', 'Saída (despesa)'], ['entrada', 'Entrada']] },
+  { k: 'grupo', l: 'Grupo', t: 'text', list: [...new Set((S.categorias || []).map(c => c.grupo).filter(Boolean))], hint: 'Ex.: Pessoal, Estrutura, Marketing' },
+  { k: 'ativo', l: 'Ativa', t: 'bool' },
+];
+function categorias() {
+  const bloco = (tipo, titulo) => `<div class="card"><div class="card-title">${titulo}</div>${S.categorias.filter(c => c.tipo === tipo).map(c => `<div class="item click" onclick="CP.cd.cat('${c.id}')"><div class="im"><div class="in">${esc(c.nome)}${off(c.ativo)}</div><div class="is">${esc(c.grupo || '')}</div></div></div>`).join('') || '<div class="empty">Nenhuma.</div>'}</div>`;
+  $('cd-corpo').innerHTML = add('Nova categoria', 'CP.cd.cat()') + bloco('saida', 'Saídas') + bloco('entrada', 'Entradas');
+}
+cd.cat = id => {
+  const c = id ? S.categorias.find(x => x.id === id) : { tipo: 'saida', ativo: true };
+  formModal(id ? 'Editar categoria' : 'Nova categoria', F_CAT(), c, async o => {
+    if (!o.nome) { toast('Informe o nome', true); throw 0; }
+    if (id) await q(sb.from('categorias_fin').update(o).eq('id', id));
+    else await q(sb.from('categorias_fin').insert(o));
+    await depois('Categoria salva');
   });
 };
 

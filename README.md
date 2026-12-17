@@ -9,7 +9,7 @@ Sistema de gestão da Casa Penna Trajes Típicos: vendas, financeiro e marketing
 ## Fases
 
 1. **Vendas** (pronta): clientes, produtos sem estoque, desconto ligado a uma ação, formas de pagamento com taxas, vendas com saldo em aberto.
-2. **Financeiro:** entradas já são geradas pelos pagamentos (tabela `lancamentos`); falta a tela de contas a pagar e relatórios.
+2. **Financeiro** (pronta): entradas geradas pelos pagamentos das vendas, despesas e outras entradas (parceladas ou mensais), contas a pagar, relatórios do ano (meta × realizado, margem das vendas, fluxo de caixa, despesas por categoria, resultado por ação).
 3. **Marketing:** ações (tabela `acoes`) com tarefas, calendário de posts, orçamento e fornecedores.
 
 ## Regras técnicas

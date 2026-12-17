@@ -5,8 +5,9 @@ import { telaInicio } from './inicio.js';
 import { telaNova } from './nova.js';
 import { telaVendas } from './vendas.js';
 import { telaCadastros } from './cadastros.js';
+import { telaFinanceiro } from './financeiro.js';
 
-const TELAS = { inicio: telaInicio, nova: telaNova, vendas: telaVendas, cadastros: telaCadastros };
+const TELAS = { inicio: telaInicio, nova: telaNova, vendas: telaVendas, financeiro: telaFinanceiro, cadastros: telaCadastros };
 
 /* ============ navegação ============ */
 export function ir(tela, ...args) {
@@ -24,8 +25,7 @@ function desenharNav() {
     ${b('inicio', 'home', 'Início')}
     ${b('vendas', 'receipt', 'Vendas')}
     ${b('nova', 'plus', 'Nova venda', 'nav-new')}
-    ${isAdmin() ? b('cadastros', 'settings', 'Cadastros') : ''}
-    <button onclick="CP.sair()"><i class="ti ti-logout"></i>Sair</button>
+    ${isAdmin() ? b('financeiro', 'wallet', 'Financeiro') + b('cadastros', 'settings', 'Cadastros') : `<button onclick="CP.sair()"><i class="ti ti-logout"></i>Sair</button>`}
   </div>`;
   $('nav').style.display = 'flex';
 }

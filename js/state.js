@@ -12,6 +12,7 @@ export const S = {
   embaixadoras: [],    // v_embaixadoras (com saldo de crédito)
   grupos: [],          // v_grupos (com trajes e faixa)
   clientes: [],
+  categorias: [],      // categorias do financeiro (só administradoras)
   tela: 'inicio',
 };
 
@@ -34,6 +35,7 @@ export async function carregarCadastros() {
     const custos = await q(sb.from('produto_custos').select('*').range(0, 9999));
     const m = Object.fromEntries(custos.map(c => [c.produto_id, Number(c.custo)]));
     prod.forEach(p => { p.custo = m[p.id] ?? 0; });
+    S.categorias = await q(sb.from('categorias_fin').select('*').order('tipo').order('nome').range(0, 999));
   }
   S.produtos = prod;
   S.formas = formas;
