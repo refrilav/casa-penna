@@ -1,6 +1,6 @@
-import { sb, CANAIS } from './config.js?v=10';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=10';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta, contaNome } from './state.js?v=10';
+import { sb, CANAIS } from './config.js?v=11';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=11';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta, contaNome } from './state.js?v=11';
 
 const vd = (CP.vd = {});
 const F = { mes: hoje().slice(0, 7), filtro: 'mes', busca: '' };
@@ -96,7 +96,8 @@ vd.abrir = async id => {
     <div class="card" style="margin:0 0 10px">
       <div class="card-title">Pagamentos <span class="right">${Number(v.saldo) > 0.009 ? `falta <b style="color:var(--c4)">${brl(v.saldo)}</b>` : ''}</span></div>
       ${pags.length ? pags.map(p => `<div class="item"><div class="im"><div class="in">${esc(p.forma_nome)}${p.parcelas > 1 ? ` ${p.parcelas}x` : ''}</div>
-        <div class="is">${dataBR(p.data)}${Number(p.taxa_valor) > 0 ? ` · taxa ${brl(p.taxa_valor)} · recebe ${brl(p.valor_liquido)}` : ''}</div>
+        <div class="is">${dataBR(p.data)}${p.forma_tipo === 'credito_loja' ? '' : ` · taxa ${brl(p.taxa_valor)} (${inputNum(p.taxa_pct)}%${p.taxa_manual ? ', ajustada' : ''}) · recebe ${brl(p.valor_liquido)}`}
+          ${isAdmin() && p.forma_tipo !== 'credito_loja' ? ` · <button class="btn-link" style="padding:0;font-size:12px" onclick="CP.vd.taxa('${p.id}','${v.id}',${p.valor},${p.taxa_valor},${p.taxa_manual})">ajustar taxa</button>` : ''}</div>
         ${p.forma_tipo === 'credito_loja' ? '' : isAdmin()
           ? `<select class="inp" style="margin-top:6px;padding:7px 10px;font-size:14px" onchange="CP.vd.trocarConta('${p.id}','${v.id}',this.value)"><option value="">⚠ Sem conta: escolha onde entrou</option>${S.contas.map(c => `<option value="${c.id}" ${p.conta_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>`
           : `<div class="is">${p.conta_id ? 'Entrou em ' + esc(contaNome(p.conta_id)) : 'Sem conta'}</div>`}</div>
@@ -117,6 +118,22 @@ vd.abrir = async id => {
       <button class="btn-danger" onclick="CP.vd.excluir('${v.id}',${v.numero})">Excluir venda</button></div>` : ''}`);
 };
 
+vd.taxa = (pagId, vendaId, valor, taxa, manual) => {
+  abrirModal(`<h3>Taxa deste pagamento<button class="iconbtn x" onclick="CP.vd.abrir('${vendaId}')"><i class="ti ti-arrow-left"></i></button></h3>
+    <div class="info">Use quando a InfinitePay cobrou um valor diferente do calculado pela tabela. Digite a taxa exata que aparece no app para esta venda.</div>
+    <div class="row"><span class="muted">Valor pago pela cliente</span><b>${brl(valor)}</b></div>
+    <div class="field" style="margin-top:8px"><label>Taxa cobrada (R$)</label><input id="tx-valor" inputmode="decimal" value="${inputNum(taxa)}"></div>
+    <div class="mact"><button class="btn-go" onclick="CP.vd.taxaOk('${pagId}','${vendaId}')">Salvar taxa</button>
+    ${manual ? `<button class="btn-sec" onclick="CP.vd.taxaTabela('${pagId}','${vendaId}')">Voltar para a taxa da tabela</button>` : ''}</div>`);
+};
+vd.taxaOk = async (pagId, vendaId) => {
+  await q(sb.from('pagamentos').update({ taxa_manual: true, taxa_valor: r2(num($('tx-valor').value)) }).eq('id', pagId));
+  toast('Taxa ajustada'); vd.abrir(vendaId);
+};
+vd.taxaTabela = async (pagId, vendaId) => {
+  await q(sb.from('pagamentos').update({ taxa_manual: false }).eq('id', pagId));
+  toast('Taxa da tabela aplicada'); vd.abrir(vendaId);
+};
 vd.trocarConta = async (pagId, vendaId, contaId) => {
   if (!contaId) return;
   await q(sb.from('pagamentos').update({ conta_id: contaId }).eq('id', pagId));

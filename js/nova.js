@@ -1,6 +1,6 @@
-import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO, EMBALAGEM_PADRAO } from './config.js?v=10';
-import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js?v=10';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta } from './state.js?v=10';
+import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO, EMBALAGEM_PADRAO } from './config.js?v=11';
+import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js?v=11';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta } from './state.js?v=11';
 
 let NV;
 const nv = (CP.nv = {});

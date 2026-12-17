@@ -1,6 +1,6 @@
-import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=10';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=10';
-import { S, CP, contaNome } from './state.js?v=10';
+import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=11';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=11';
+import { S, CP, contaNome } from './state.js?v=11';
 
 const fn = (CP.fn = {});
 const F = { aba: 'resumo', mes: hoje().slice(0, 7), tipo: 'todos', ano: hoje().slice(0, 4) };
@@ -774,7 +774,7 @@ fn.difConf = (tipo) => {
        ['ajuste', 'Só ajustar o saldo', 'Corrige o saldo sem entrar no resultado. Use para erro de lançamento antigo.']]
     : [['entrada', 'Rendimento / outra entrada', 'Entrada que entra no resultado (categoria Outras entradas).'],
        ['ajuste', 'Só ajustar o saldo', 'Corrige o saldo sem entrar no resultado.']];
-  CF.tipo = tipo || (dif < 0 ? (c.tipo === 'maquininha' ? 'taxa' : 'tarifa') : 'entrada');
+  CF.tipo = tipo || (dif < 0 ? (c.tipo === 'maquininha' ? 'ajuste' : 'tarifa') : (c.tipo === 'maquininha' ? 'ajuste' : 'entrada'));
   const sel = opcoes.find(o => o[0] === CF.tipo) || opcoes[0];
   // vendas que entraram desde a última conferência de taxa, para mostrar o percentual
   let resumoTaxa = '';
@@ -785,7 +785,7 @@ fn.difConf = (tipo) => {
     const bruto = vendas.reduce((t, m) => t + Number(m.valor), 0);
     if (vendas.length) resumoTaxa = `<div class="info">${vendas.length} venda${vendas.length === 1 ? '' : 's'} ${ultima ? `desde a última conferência de taxa (${dataBR(ultima.data)})` : 'nesta conta'}, somando ${brl(bruto)}.<br>A diferença de ${brl(Math.abs(dif))} dá uma taxa média de <b>${(Math.abs(dif) / bruto * 100).toFixed(2).replace('.', ',')}%</b>.</div>`;
   }
-  $('cf-dif').innerHTML = `<div class="warn">O sistema mostra ${brl(c.saldo)}. Diferença de <b>${dif > 0 ? '+' : '−'} ${brl(Math.abs(dif))}</b>.<br>Antes, confira se falta lançar alguma venda, despesa ou transferência.</div>
+  $('cf-dif').innerHTML = `<div class="warn">O sistema mostra ${brl(c.saldo)}. Diferença de <b>${dif > 0 ? '+' : '−'} ${brl(Math.abs(dif))}</b>.<br>${c.tipo === 'maquininha' ? 'As taxas já são descontadas em cada venda. Antes de ajustar, confira se falta lançar alguma venda ou transferência, ou se a taxa de alguma venda veio diferente (ajuste no detalhe da venda).' : 'Antes, confira se falta lançar alguma venda, despesa ou transferência.'}</div>
     <div class="field"><label>O que é essa diferença?</label></div>
     <div class="chips">${opcoes.map(o => `<button class="chip sm ${CF.tipo === o[0] ? 'on' : ''}" onclick="CP.fn.difConf('${o[0]}')">${o[1]}</button>`).join('')}</div>
     <div class="is" style="margin-bottom:10px">${sel[2]}</div>
