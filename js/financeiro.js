@@ -4,14 +4,14 @@ import { S, CP } from './state.js';
 
 const fn = (CP.fn = {});
 const F = { aba: 'resumo', mes: hoje().slice(0, 7), tipo: 'todos', ano: hoje().slice(0, 4) };
-const ABAS = [['resumo', 'Resumo do mês'], ['lancamentos', 'Lançamentos'], ['pagar', 'A pagar e receber'], ['relatorios', 'Relatórios']];
+const ABAS = [['resumo', 'Resumo do mês'], ['lancamentos', 'Lançamentos'], ['pagar', 'A pagar e receber'], ['relatorios', 'Relatórios'], ['socias', 'Devolução às sócias']];
 const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 export function telaFinanceiro() {
   $('view').innerHTML = `<div class="page-title">Financeiro</div>
     <div class="tabs">${ABAS.map(([k, l]) => `<button class="chip sm ${F.aba === k ? 'on' : ''}" onclick="CP.fn.aba('${k}')">${l}</button>`).join('')}</div>
     <div id="fn-corpo"><div class="loading">Carregando…</div></div>`;
-  ({ resumo, lancamentos, pagar, relatorios })[F.aba]();
+  ({ resumo, lancamentos, pagar, relatorios, socias })[F.aba]();
 }
 fn.aba = a => { F.aba = a; telaFinanceiro(); };
 fn.mes = n => { F.mes = somaMes(F.mes, n); telaFinanceiro(); };
@@ -46,12 +46,13 @@ async function resumo() {
 
   const vs = vendas.filter(v => !v.cancelada);
   const fat = soma(vs, 'total'), taxas = soma(vs, 'taxas');
-  const despMes = ok.filter(l => l.tipo === 'saida' && noMes(l.data_vencimento, F.mes));
+  const despMes = ok.filter(l => l.tipo === 'saida' && l.entra_no_resultado && noMes(l.data_vencimento, F.mes));
+  const foraResultado = soma(ok.filter(l => l.tipo === 'saida' && !l.entra_no_resultado && l.status_efetivo === 'pago' && noMes(l.data_efetiva, F.mes)));
   const porGrupo = {};
   despMes.forEach(l => { const g = l.categoria_nome || 'Sem categoria'; porGrupo[g] = (porGrupo[g] || 0) + Number(l.valor); });
   const totDesp = soma(despMes);
   const resultado = fat - taxas - totDesp;
-  const outrasEntradas = soma(ok.filter(l => l.tipo === 'entrada' && l.origem === 'manual' && noMes(l.data_vencimento, F.mes)));
+  const outrasEntradas = soma(ok.filter(l => l.tipo === 'entrada' && l.origem === 'manual' && l.entra_no_resultado && noMes(l.data_vencimento, F.mes)));
 
   $('fn-corpo').innerHTML = barraMes() + `
     ${vencidas.length ? `<div class="sec"><div class="warn" style="cursor:pointer" onclick="CP.fn.aba('pagar')"><b>${vencidas.length} conta${vencidas.length === 1 ? '' : 's'} vencida${vencidas.length === 1 ? '' : 's'}</b> · ${brl(soma(vencidas))}. Toque para ver.</div></div>` : ''}
@@ -62,6 +63,7 @@ async function resumo() {
         <div class="metric mp"><div class="ml">Saiu</div><div class="mv">${brl(pagoMes)}</div></div>
         <div class="metric mb"><div class="ml">Saldo</div><div class="mv">${brl(recebido - pagoMes)}</div></div>
       </div>
+      ${foraResultado ? `<div class="row" style="margin-top:10px"><span class="muted">Saiu para devolução às sócias (fora do resultado)</span><span>${brl(foraResultado)}</span></div>` : ''}
       ${aReceber || aPagar ? `<div class="row" style="margin-top:10px"><span class="muted">Ainda a receber neste mês</span><span>${brl(aReceber)}</span></div>
       <div class="row"><span class="muted">Ainda a pagar neste mês</span><span>${brl(aPagar)}</span></div>` : ''}
     </div>
@@ -288,7 +290,8 @@ async function relatorios() {
   });
 
   // despesas por categoria
-  const despAno = ls.filter(l => l.tipo === 'saida' && noMes(l.data_vencimento, ano));
+  const despAno = ls.filter(l => l.tipo === 'saida' && l.entra_no_resultado && noMes(l.data_vencimento, ano));
+  const foraAno = soma(ls.filter(l => l.tipo === 'saida' && !l.entra_no_resultado && l.status_efetivo === 'pago' && noMes(l.data_efetiva, ano)));
   const porCat = {};
   despAno.forEach(l => { const c = l.categoria_nome || 'Sem categoria'; porCat[c] = (porCat[c] || 0) + Number(l.valor); });
   const totDesp = soma(despAno);
@@ -349,6 +352,7 @@ async function relatorios() {
       ${Object.keys(porCat).length ? Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div style="padding:5px 0">
         <div class="row" style="padding:0"><span>${esc(c)}</span><span>${brl(v)}</span></div>
         <div class="prog" style="height:6px;margin-top:4px"><div class="pf" style="width:${v / totDesp * 100}%"></div></div></div>`).join('') : '<div class="empty">Nenhuma despesa lançada neste ano.</div>'}
+      ${foraAno ? `<div class="row" style="border-top:1px solid var(--border);margin-top:8px;padding-top:8px"><span class="muted">Fora do resultado: devoluções às sócias</span><span class="muted">${brl(foraAno)}</span></div>` : ''}
     </div>
 
     <div class="card">
@@ -362,3 +366,175 @@ async function relatorios() {
       </div>`).join('') : '<div class="empty">Ainda sem vendas ou gastos ligados a ações.</div>'}
     </div>`;
 }
+
+/* ============ devolução às sócias ============ */
+const SOC = { lista: [], valores: [], devs: [] };
+async function socias() {
+  const [lista, valores, devs] = await Promise.all([
+    q(sb.from('v_socias').select('*').order('socia').range(0, 99)),
+    q(sb.from('socia_valores').select('*').order('data', { nullsFirst: false }).order('created_at').range(0, 9999)),
+    q(sb.from('v_lancamentos').select('*').not('socia', 'is', null).order('data_vencimento').range(0, 9999)),
+  ]);
+  Object.assign(SOC, { lista, valores, devs });
+  if (!F.socia) F.socia = lista[0]?.socia || 'Rosane';
+  const nomes = [...new Set([F.socia, ...lista.map(x => x.socia)])];
+  const s = lista.find(x => x.socia === F.socia) || { total: 0, devolvido: 0, agendado: 0 };
+  const total = Number(s.total), dev = Number(s.devolvido), ag = Number(s.agendado);
+  const falta = r2(total - dev);
+  const vs = valores.filter(v => v.socia === F.socia);
+  const ds = devs.filter(d => d.socia === F.socia);
+  const porTipo = {};
+  vs.forEach(v => (porTipo[v.tipo || 'Sem tipo'] = porTipo[v.tipo || 'Sem tipo'] || []).push(v));
+
+  $('fn-corpo').innerHTML = `
+    <div class="info" style="margin:0 16px 12px">Valores que uma sócia investiu do próprio bolso e que a empresa vai devolver. As devoluções saem do caixa, mas <b>não entram no resultado</b> do mês, porque não são custo da operação.</div>
+    <div class="tabs">${nomes.map(n => `<button class="chip sm ${F.socia === n ? 'on' : ''}" onclick="CP.fn.socia('${esc(n)}')">${esc(n)}</button>`).join('')}
+      <button class="chip sm" onclick="CP.fn.novaSocia()">+ Outra sócia</button></div>
+    <div class="card">
+      <div class="card-title"><i class="ti ti-user-dollar"></i> ${esc(F.socia)}</div>
+      <div class="metrics" style="margin:0">
+        <div class="metric mp"><div class="ml">Investido</div><div class="mv">${brl(total)}</div></div>
+        <div class="metric mg"><div class="ml">Devolvido</div><div class="mv">${brl(dev)}</div></div>
+        <div class="metric mb"><div class="ml">Falta</div><div class="mv">${brl(falta)}</div></div>
+      </div>
+      ${total ? `<div class="prog" style="margin-top:12px"><div class="pf" style="width:${Math.min(100, dev / total * 100)}%;background:var(--c2)"></div></div>
+        <div class="is" style="margin-top:6px">${Math.round(dev / total * 100)}% devolvido${ag ? ` · ${brl(ag)} já agendado` : ''}</div>` : ''}
+    </div>
+    <div class="sec" style="display:grid;gap:8px;margin-bottom:12px">
+      <button class="btn-go" onclick="CP.fn.devolucao()"><i class="ti ti-cash"></i> Registrar devolução</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="btn-sec" onclick="CP.fn.valorSocia()"><i class="ti ti-plus"></i> Adicionar valor</button>
+        <button class="btn-sec" onclick="CP.fn.colarLista()"><i class="ti ti-clipboard-list"></i> Colar lista</button>
+      </div>
+    </div>
+    <div class="card"><div class="card-title"><i class="ti ti-arrow-back-up"></i> Devoluções <span class="right">${brl(dev + ag)}</span></div>
+      ${ds.length ? ds.map(d => `<div class="item click" onclick="CP.fn.devolucao('${d.id}')"><div class="im"><div class="in">${dataBR(d.data_vencimento)}</div>
+        <div class="is">${statusBadge(d.status_efetivo === 'vencido' ? 'em_aberto' : d.status_efetivo)}${d.obs ? ' · ' + esc(d.obs) : ''}</div></div><div class="iv">${brl(d.valor)}</div></div>`).join('') : '<div class="empty">Nenhuma devolução ainda. As devoluções começam em abril.</div>'}</div>
+    <div class="card"><div class="card-title"><i class="ti ti-list-details"></i> Valores investidos <span class="right">${vs.length} ite${vs.length === 1 ? 'm' : 'ns'}</span></div>
+      ${vs.length ? Object.entries(porTipo).map(([t, l]) => `<div class="row" style="padding-top:12px"><b>${esc(t)}</b><b>${brl(soma(l))}</b></div>
+        ${l.map(v => `<div class="item click" onclick="CP.fn.valorSocia('${v.id}')"><div class="im"><div class="in" style="white-space:normal">${esc(v.descricao)}</div>
+          <div class="is">${v.data ? dataBR(v.data) : 'sem data'}${v.obs ? ' · ' + esc(v.obs) : ''}</div></div><div class="iv">${brl(v.valor)}</div></div>`).join('')}`).join('')
+        : '<div class="empty">Nenhum valor ainda. Use "Colar lista" para trazer tudo de uma vez da sua planilha.</div>'}</div>`;
+}
+fn.socia = n => { F.socia = n; socias(); };
+fn.novaSocia = () => {
+  const n = prompt('Nome da sócia');
+  if (n && n.trim()) { F.socia = n.trim(); socias(); }
+};
+const tiposSocia = () => [...new Set(SOC.valores.map(v => v.tipo).filter(Boolean).concat(['Tecidos e aviamentos', 'Máquinas e equipamentos', 'Estoque de trajes', 'Reforma e estrutura', 'Marketing', 'Outros']))];
+
+fn.valorSocia = id => {
+  const v = id ? SOC.valores.find(x => x.id === id) : { socia: F.socia };
+  abrirModal(`<h3>${id ? 'Valor investido' : 'Adicionar valor'}<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="field"><label>Descrição</label><input id="sv-desc" value="${esc(v.descricao)}" placeholder="Ex.: Máquina reta Juki"></div>
+    <div class="r2">
+      <div class="field"><label>Valor (R$)</label><input id="sv-valor" inputmode="decimal" value="${inputNum(v.valor)}"></div>
+      <div class="field"><label>Data</label><input id="sv-data" type="date" value="${v.data || ''}"></div>
+    </div>
+    <div class="field"><label>Tipo</label><input id="sv-tipo" list="sv-tipos" value="${esc(v.tipo)}"><datalist id="sv-tipos">${tiposSocia().map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+    <div class="field"><label>Observação</label><input id="sv-obs" value="${esc(v.obs)}"></div>
+    <div class="mact"><button class="btn-go" onclick="CP.fn.salvarValorSocia('${id || ''}')">Salvar</button>
+    ${id ? `<button class="btn-danger" onclick="CP.fn.apagarValorSocia('${id}')">Excluir</button>` : ''}</div>`);
+};
+fn.salvarValorSocia = async id => {
+  const o = { socia: F.socia, descricao: $('sv-desc').value.trim(), valor: r2(num($('sv-valor').value)), data: $('sv-data').value || null, tipo: $('sv-tipo').value.trim() || null, obs: $('sv-obs').value.trim() || null };
+  if (!o.descricao) return toast('Informe a descrição', true);
+  if (!(o.valor > 0)) return toast('Informe o valor', true);
+  if (id) await q(sb.from('socia_valores').update(o).eq('id', id));
+  else await q(sb.from('socia_valores').insert(o));
+  fecharModal(); toast('Valor salvo'); socias();
+};
+fn.apagarValorSocia = async id => {
+  if (!confirm('Excluir este valor?')) return;
+  await q(sb.from('socia_valores').delete().eq('id', id));
+  fecharModal(); socias();
+};
+
+/* colar lista da planilha */
+function valorBR(t) {
+  t = String(t).trim().replace(/^R\$\s*/i, '').replace(/\s/g, '');
+  if (!/^-?[\d.,]+$/.test(t) || !/\d/.test(t)) return null;
+  if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');          // 1.234 = mil duzentos e trinta e quatro
+  const n = num(t);
+  return n > 0 ? r2(n) : null;
+}
+function dataISO(t) {
+  t = String(t).trim();
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return t;
+  m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  return null;
+}
+let COLADOS = [];
+fn.colarLista = () => {
+  abrirModal(`<h3>Colar lista<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="info">Copie as linhas da sua planilha e cole aqui. Uma linha por item, com <b>descrição</b> e <b>valor</b>. Se tiver, pode vir também a <b>data</b> e o <b>tipo</b>, em qualquer ordem. Linha de cabeçalho ou de total é ignorada.</div>
+    <div class="field"><textarea id="cl-txt" style="min-height:160px" placeholder="Máquina reta Juki	2.300,00	10/03/2024	Máquinas&#10;Tecido jacquard	850,00"></textarea></div>
+    <div class="field"><label>Tipo para as linhas sem tipo</label><input id="cl-tipo" list="cl-tipos" placeholder="Opcional"><datalist id="cl-tipos">${tiposSocia().map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+    <button class="btn-sec" onclick="CP.fn.lerLista()">Conferir</button>
+    <div id="cl-prev" style="margin-top:12px"></div>`);
+};
+fn.lerLista = () => {
+  const tipoPadrao = $('cl-tipo').value.trim() || null;
+  COLADOS = [];
+  const ignoradas = [];
+  $('cl-txt').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(linha => {
+    const partes = (linha.includes('\t') ? linha.split('\t') : linha.split(';')).map(x => x.trim()).filter(Boolean);
+    let valor = null, data = null; const textos = [];
+    partes.forEach(p => {
+      const d = dataISO(p); if (d && !data) { data = d; return; }
+      const v = valorBR(p); if (v !== null) { valor = v; return; }
+      textos.push(p);
+    });
+    if (valor === null || !textos.length || /^total/i.test(textos[0])) { ignoradas.push(linha); return; }
+    COLADOS.push({ socia: F.socia, descricao: textos[0], tipo: textos[1] || tipoPadrao, data, valor });
+  });
+  $('cl-prev').innerHTML = (COLADOS.length ? `<div class="card" style="margin:0 0 10px"><div class="card-title">${COLADOS.length} ite${COLADOS.length === 1 ? 'm' : 'ns'} · ${brl(COLADOS.reduce((s, x) => s + x.valor, 0))}</div>
+      ${COLADOS.map(c => `<div class="item"><div class="im"><div class="in" style="white-space:normal">${esc(c.descricao)}</div><div class="is">${c.data ? dataBR(c.data) : 'sem data'} · ${esc(c.tipo || 'sem tipo')}</div></div><div class="iv">${brl(c.valor)}</div></div>`).join('')}</div>
+      <button class="btn-go" onclick="CP.fn.salvarLista()">Salvar ${COLADOS.length} ite${COLADOS.length === 1 ? 'm' : 'ns'} para ${esc(F.socia)}</button>` : '')
+    + (ignoradas.length ? `<div class="warn" style="margin-top:10px">${ignoradas.length} linha${ignoradas.length === 1 ? '' : 's'} sem valor ou descrição foram ignoradas:<br>${ignoradas.slice(0, 5).map(esc).join('<br>')}${ignoradas.length > 5 ? '<br>…' : ''}</div>` : '');
+};
+fn.salvarLista = async () => {
+  if (!COLADOS.length) return;
+  await q(sb.from('socia_valores').insert(COLADOS));
+  fecharModal(); toast(`${COLADOS.length} valores salvos`); COLADOS = []; socias();
+};
+
+/* devoluções */
+fn.devolucao = id => {
+  const d = id ? SOC.devs.find(x => x.id === id) : { data_vencimento: hoje(), status: 'pago' };
+  const pago = d.status === 'pago';
+  abrirModal(`<h3>${id ? 'Devolução' : `Devolução para ${esc(F.socia)}`}<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="r2">
+      <div class="field"><label>Valor (R$)</label><input id="dv-valor" inputmode="decimal" value="${inputNum(d.valor)}"></div>
+      <div class="field"><label>Data</label><input id="dv-data" type="date" value="${d.data_vencimento}"></div>
+    </div>
+    <div class="toggle" onclick="CP.fn.tgDev()"><span>Já foi pago</span><span id="dv-pago" data-on="${pago ? 1 : 0}">${sw(pago)}</span></div>
+    <div class="is" style="margin-bottom:10px">Desligado = fica agendado em "A pagar" para não esquecer.</div>
+    <div class="field"><label>Observação</label><input id="dv-obs" value="${esc(d.obs)}" placeholder="Ex.: Pix"></div>
+    <div class="mact"><button class="btn-go" onclick="CP.fn.salvarDev('${id || ''}')">Salvar</button>
+    ${id ? `<button class="btn-danger" onclick="CP.fn.apagarDev('${id}')">Excluir</button>` : ''}</div>`);
+};
+fn.tgDev = () => { const el = $('dv-pago'); const on = el.dataset.on !== '1'; el.dataset.on = on ? '1' : '0'; el.innerHTML = sw(on); };
+fn.salvarDev = async id => {
+  const valor = r2(num($('dv-valor').value)), data = $('dv-data').value, pago = $('dv-pago').dataset.on === '1';
+  if (!(valor > 0)) return toast('Informe o valor', true);
+  if (!data) return toast('Informe a data', true);
+  const s = SOC.lista.find(x => x.socia === F.socia);
+  const atual = id ? Number(SOC.devs.find(x => x.id === id).valor) : 0;
+  const falta = s ? Number(s.total) - Number(s.devolvido) - Number(s.agendado) + atual : 0;
+  if (valor > falta + 0.009 && !confirm(`Esse valor passa do que falta devolver (${brl(falta)}). Salvar mesmo assim?`)) return;
+  let cat = (S.categorias || []).find(c => c.nome === 'Devolução à sócia');
+  if (!cat) { S.categorias = await q(sb.from('categorias_fin').select('*').order('tipo').order('nome').range(0, 999)); cat = S.categorias.find(c => c.nome === 'Devolução à sócia'); }
+  if (!cat) return toast('Categoria "Devolução à sócia" não encontrada em Cadastros', true);
+  const o = { tipo: 'saida', origem: 'manual', descricao: `Devolução à sócia ${F.socia}`, socia: F.socia, categoria_id: cat?.id || null, valor, data_vencimento: data, status: pago ? 'pago' : 'em_aberto', data_pagamento: pago ? data : null, obs: $('dv-obs').value.trim() || null };
+  if (id) await q(sb.from('lancamentos').update(o).eq('id', id));
+  else await q(sb.from('lancamentos').insert(o));
+  fecharModal(); toast('Devolução salva'); socias();
+};
+fn.apagarDev = async id => {
+  if (!confirm('Excluir esta devolução?')) return;
+  await q(sb.from('lancamentos').delete().eq('id', id));
+  fecharModal(); socias();
+};

@@ -259,14 +259,15 @@ const F_CAT = () => [
   { k: 'nome', l: 'Nome', t: 'text' },
   { k: 'tipo', l: 'Tipo', t: 'select', opts: [['saida', 'Saída (despesa)'], ['entrada', 'Entrada']] },
   { k: 'grupo', l: 'Grupo', t: 'text', list: [...new Set((S.categorias || []).map(c => c.grupo).filter(Boolean))], hint: 'Ex.: Pessoal, Estrutura, Marketing' },
+  { k: 'entra_no_resultado', l: 'Entra no resultado do mês', t: 'bool' },
   { k: 'ativo', l: 'Ativa', t: 'bool' },
 ];
 function categorias() {
-  const bloco = (tipo, titulo) => `<div class="card"><div class="card-title">${titulo}</div>${S.categorias.filter(c => c.tipo === tipo).map(c => `<div class="item click" onclick="CP.cd.cat('${c.id}')"><div class="im"><div class="in">${esc(c.nome)}${off(c.ativo)}</div><div class="is">${esc(c.grupo || '')}</div></div></div>`).join('') || '<div class="empty">Nenhuma.</div>'}</div>`;
+  const bloco = (tipo, titulo) => `<div class="card"><div class="card-title">${titulo}</div>${S.categorias.filter(c => c.tipo === tipo).map(c => `<div class="item click" onclick="CP.cd.cat('${c.id}')"><div class="im"><div class="in">${esc(c.nome)}${off(c.ativo)}</div><div class="is">${esc(c.grupo || '')}${c.entra_no_resultado === false ? ' · <span class="badge bgr">fora do resultado</span>' : ''}</div></div></div>`).join('') || '<div class="empty">Nenhuma.</div>'}</div>`;
   $('cd-corpo').innerHTML = add('Nova categoria', 'CP.cd.cat()') + bloco('saida', 'Saídas') + bloco('entrada', 'Entradas');
 }
 cd.cat = id => {
-  const c = id ? S.categorias.find(x => x.id === id) : { tipo: 'saida', ativo: true };
+  const c = id ? S.categorias.find(x => x.id === id) : { tipo: 'saida', ativo: true, entra_no_resultado: true };
   formModal(id ? 'Editar categoria' : 'Nova categoria', F_CAT(), c, async o => {
     if (!o.nome) { toast('Informe o nome', true); throw 0; }
     if (id) await q(sb.from('categorias_fin').update(o).eq('id', id));
