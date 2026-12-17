@@ -1,6 +1,6 @@
-import { sb, TIPOS_ACAO } from './config.js?v=12';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=12';
-import { S, CP } from './state.js?v=12';
+import { sb, TIPOS_ACAO } from './config.js?v=13';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=13';
+import { S, CP } from './state.js?v=13';
 
 const mk = (CP.mk = {});
 const MK = { aba: 'acoes', mes: hoje().slice(0, 7), acaoId: null, acaoAba: 'geral', canal: '' };
@@ -282,8 +282,16 @@ function acaoPosts(a) {
   $('mk-acao').innerHTML = `<div class="sec" style="margin-bottom:12px"><button class="btn-sec" onclick="CP.mk.post(null,'${a.id}')"><i class="ti ti-plus"></i> Novo post</button></div>
     <div class="card">${ps.length ? porData(ps) : '<div class="empty">Nenhum post planejado.</div>'}</div>`;
 }
+let calAberto = false;
 function calendario() {
+  // na primeira vez, se o mês atual não tem post, abre no próximo mês que tem
+  const comData = D.posts.filter(p => p.data && acao(p.acao_id)).map(p => p.data).sort();
+  if (!calAberto) {
+    calAberto = true;
+    if (!comData.some(d => d.startsWith(MK.mes))) { const prox = comData.find(d => d >= MK.mes + '-01'); if (prox) MK.mes = prox.slice(0, 7); }
+  }
   const ini = MK.mes + '-01', fim = fimMes(MK.mes);
+  const proximo = comData.find(d => d > fim), anterior = comData.filter(d => d < ini).at(-1);
   const ps = D.posts.filter(p => p.data && p.data >= ini && p.data <= fim && (!MK.canal || p.canal === MK.canal) && acao(p.acao_id));
   const semData = D.posts.filter(p => !p.data && (!MK.canal || p.canal === MK.canal)).length;
   const pub = ps.filter(p => p.status === 'publicado').length;
@@ -293,10 +301,11 @@ function calendario() {
       <button class="iconbtn" onclick="CP.mk.mes(1)"><i class="ti ti-chevron-right"></i></button></div>
     <div class="tabs"><button class="chip sm ${!MK.canal ? 'on' : ''}" onclick="CP.mk.canal('')">Todos</button>${CANAIS_POST.map(([v, l]) => `<button class="chip sm ${MK.canal === v ? 'on' : ''}" onclick="CP.mk.canal('${v}')">${l}</button>`).join('')}</div>
     <div class="sec" style="margin-bottom:12px"><button class="btn-sec" onclick="CP.mk.post()"><i class="ti ti-plus"></i> Novo post</button></div>
-    <div class="card"><div class="card-title">${ps.length} post${ps.length === 1 ? '' : 's'} · ${pub} publicado${pub === 1 ? '' : 's'}</div>${ps.length ? porData(ps, true) : '<div class="empty">Nenhum post neste mês.</div>'}</div>
+    <div class="card"><div class="card-title">${ps.length} post${ps.length === 1 ? '' : 's'} · ${pub} publicado${pub === 1 ? '' : 's'}</div>${ps.length ? porData(ps, true) : `<div class="empty">Nenhum post neste mês.${proximo ? `<br><button class="btn-link" onclick="CP.mk.irMes('${proximo.slice(0, 7)}')">Ir para o próximo: ${mesNome(proximo.slice(0, 7))}</button>` : anterior ? `<br><button class="btn-link" onclick="CP.mk.irMes('${anterior.slice(0, 7)}')">Voltar para ${mesNome(anterior.slice(0, 7))}</button>` : ''}</div>`}</div>
     ${semData ? `<div class="sec"><button class="btn-link" onclick="CP.mk.semData()">Ver ${semData} post${semData === 1 ? '' : 's'} sem data definida</button></div>` : ''}`;
 }
 mk.mes = n => { MK.mes = somaMes(MK.mes, n); calendario(); };
+mk.irMes = m => { MK.mes = m; calendario(); };
 mk.canal = c => { MK.canal = c; calendario(); };
 mk.semData = () => {
   const ps = D.posts.filter(p => !p.data && (!MK.canal || p.canal === MK.canal) && acao(p.acao_id));
