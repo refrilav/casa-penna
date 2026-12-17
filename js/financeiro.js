@@ -1,6 +1,6 @@
-import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=8';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=8';
-import { S, CP, contaNome } from './state.js?v=8';
+import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=9';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=9';
+import { S, CP, contaNome } from './state.js?v=9';
 
 const fn = (CP.fn = {});
 const F = { aba: 'resumo', mes: hoje().slice(0, 7), tipo: 'todos', ano: hoje().slice(0, 4) };
@@ -628,26 +628,32 @@ async function paginaExtrato() {
   const c = CT.contas.find(x => x.id === F.contaId);
   if (EXT.conta !== c.id || !EXT.ok) {
     const [movs, futuros] = await Promise.all([
-      q(sb.from('v_extrato').select('*').eq('conta_id', c.id).gte('data', c.data_saldo_inicial).order('data').range(0, 9999)),
+      q(sb.from('v_extrato').select('*').eq('conta_id', c.id).not('data', 'is', null).order('data').range(0, 9999)),
       q(sb.from('v_lancamentos').select('*').eq('conta_id', c.id).eq('status_efetivo', 'em_aberto').order('data_vencimento').range(0, 9999)),
     ]);
     EXT = { conta: c.id, movs, futuros, ok: true };
   }
-  // saldo linha a linha desde o saldo inicial
+  // saldo linha a linha a partir do saldo inicial; o que veio antes já está dentro do saldo inicial
+  const d0 = c.data_saldo_inicial;
   let saldo = Number(c.saldo_inicial);
-  const todas = EXT.movs.map(m => { saldo += Number(m.valor); return { ...m, saldo }; });
+  const todas = EXT.movs.map(m => {
+    if (m.data < d0) return { ...m, antes: true };
+    saldo += Number(m.valor); return { ...m, saldo };
+  });
   const mes = F.extMes, ini = mes + '-01', fimM = fimMes(mes);
-  const antes = todas.filter(m => m.data < ini);
-  const saldoAnterior = antes.length ? antes.at(-1).saldo : Number(c.saldo_inicial);
+  const depoisAte = todas.filter(m => !m.antes && m.data < ini);
+  const saldoAnterior = depoisAte.length ? depoisAte.at(-1).saldo : Number(c.saldo_inicial);
   const doMes = todas.filter(m => m.data >= ini && m.data <= fimM);
-  const ent = doMes.filter(m => Number(m.valor) > 0).reduce((t, m) => t + Number(m.valor), 0);
-  const sai = doMes.filter(m => Number(m.valor) < 0).reduce((t, m) => t - Number(m.valor), 0);
+  const contam = doMes.filter(m => !m.antes);
+  const ent = contam.filter(m => Number(m.valor) > 0).reduce((t, m) => t + Number(m.valor), 0);
+  const sai = contam.filter(m => Number(m.valor) < 0).reduce((t, m) => t - Number(m.valor), 0);
   const saldoFinal = saldoAnterior + ent - sai;
   const porDia = {};
   doMes.forEach(m => (porDia[m.data] = porDia[m.data] || []).push(m));
   const dias = Object.keys(porDia).sort().reverse();
-  const antesDoInicio = fimM < c.data_saldo_inicial;
-
+  const antesDoInicio = fimM < d0;
+  const inicioNoMes = d0 >= ini && d0 <= fimM;
+  const temAntes = todas.some(m => m.antes);
   $('fn-corpo').innerHTML = `
     <div class="sec" style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
       <button class="iconbtn" onclick="CP.fn.voltarContas()"><i class="ti ti-arrow-left"></i></button>
@@ -664,17 +670,18 @@ async function paginaExtrato() {
       <b style="font-family:Lora,serif;font-size:16px;min-width:150px;text-align:center;text-transform:capitalize">${mesNome(mes)}</b>
       <button class="iconbtn" onclick="CP.fn.extMes(1)"><i class="ti ti-chevron-right"></i></button></div>
     <div class="card">
-      ${antesDoInicio ? `<div class="empty">Este mês é anterior ao saldo inicial da conta (${dataBR(c.data_saldo_inicial)}).</div>` : `
-      <div class="row"><span class="muted">Saldo anterior</span><span>${brl(saldoAnterior)}</span></div>
+      ${antesDoInicio ? `<div class="is">Este mês é anterior ao saldo inicial (${dataBR(d0)}). Os movimentos abaixo já estão dentro do saldo inicial informado.</div>` : `
+      <div class="row"><span class="muted">${inicioNoMes ? `Saldo inicial em ${dataBR(d0)}` : 'Saldo anterior'}</span><span>${brl(saldoAnterior)}</span></div>
       <div class="row"><span class="muted">Entradas</span><span style="color:var(--c2)">+ ${brl(ent)}</span></div>
       <div class="row"><span class="muted">Saídas</span><span style="color:var(--c5)">− ${brl(sai)}</span></div>
       <div class="row tot" style="font-size:16px"><span>Saldo no fim do mês</span><span>${brl(saldoFinal)}</span></div>`}
     </div>
-    ${!antesDoInicio ? `<div class="card">${dias.length ? dias.map(d => `
-        <div style="display:flex;justify-content:space-between;padding:10px 0 2px;font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.5px"><span>${dataBR(d)}</span><span>saldo ${brl(porDia[d].at(-1).saldo)}</span></div>
-        ${porDia[d].slice().reverse().map(m => `<div class="item" style="padding:8px 0"><div class="im"><div class="in" style="white-space:normal;font-weight:400">${esc(m.descricao)}</div></div>
+    <div class="card">${dias.length ? dias.map(d => `
+        <div style="display:flex;justify-content:space-between;padding:10px 0 2px;font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.5px"><span>${dataBR(d)}</span><span>${d < d0 ? 'antes do saldo inicial' : 'saldo ' + brl(porDia[d].filter(m => !m.antes).at(-1).saldo)}</span></div>
+        ${porDia[d].slice().reverse().map(m => `<div class="item" style="padding:8px 0;${m.antes ? 'opacity:.55' : ''}"><div class="im"><div class="in" style="white-space:normal;font-weight:400">${esc(m.descricao)}</div>${m.antes ? '<div class="is">já incluído no saldo inicial</div>' : ''}</div>
           <div class="iv ${Number(m.valor) >= 0 ? 'g' : 'r'}">${Number(m.valor) >= 0 ? '+' : '−'} ${brl(Math.abs(m.valor))}</div></div>`).join('')}`).join('')
-      : '<div class="empty">Nenhum movimento neste mês.</div>'}</div>` : ''}
+      : '<div class="empty">Nenhum movimento neste mês.</div>'}</div>
+    ${temAntes && Number(c.saldo_inicial) === 0 ? `<div class="sec"><div class="warn">Há movimentos antes de ${dataBR(d0)} que ficam fora do saldo, porque o saldo inicial está zerado. Toque no lápis e informe o saldo inicial.</div></div>` : ''}
     ${EXT.futuros.length ? `<div class="card"><div class="card-title"><i class="ti ti-clock"></i> Previsto para esta conta</div>
       ${EXT.futuros.map(l => `<div class="item"><div class="im"><div class="in" style="white-space:normal;font-weight:400">${esc(l.descricao)}</div><div class="is">${dataBR(l.data_vencimento)}</div></div>
         <div class="iv ${l.tipo === 'entrada' ? 'g' : 'r'}">${l.tipo === 'entrada' ? '+' : '−'} ${brl(l.valor)}</div></div>`).join('')}</div>` : ''}
@@ -703,7 +710,9 @@ fn.editarConta = id => {
       <div class="field"><label>Saldo inicial (R$)</label><input id="ec-saldo" inputmode="decimal" value="${inputNum(c.saldo_inicial)}"></div>
       <div class="field"><label>Na data</label><input id="ec-data" type="date" value="${c.data_saldo_inicial}"></div>
     </div>
-    <div class="is" style="margin-bottom:10px">Saldo no começo desse dia, como está no extrato. O sistema soma tudo que entrou e saiu a partir dessa data.</div>
+    <div class="info" style="margin-bottom:10px">O sistema soma só o que entrou e saiu <b>a partir dessa data</b>. Duas formas de preencher:<br>
+      <b>1.</b> Saldo de <b>hoje</b> no extrato, com a data de hoje. Tudo o que já foi lançado antes de hoje já está dentro desse saldo.<br>
+      <b>2.</b> Saldo de um dia anterior (por exemplo, o fim de novembro), com essa data. Assim as vendas e despesas lançadas depois somam no saldo.</div>
     <div class="toggle" onclick="CP.fn.tgConta()"><span>Conta ativa</span><span id="ec-ativo" data-on="${c.ativo ? 1 : 0}">${sw(c.ativo)}</span></div>
     <div class="mact"><button class="btn-go" onclick="CP.fn.salvarConta('${id || ''}')">Salvar</button></div>`);
 };
