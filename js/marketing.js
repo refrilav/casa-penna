@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=20';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=20';
-import { S, CP } from './state.js?v=20';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=20';
+import { sb, TIPOS_ACAO } from './config.js?v=21';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=21';
+import { S, CP } from './state.js?v=21';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=21';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -15,11 +15,11 @@ const MK = {
   fAcoes: [], fCanal: '', fStatus: '', fPilar: '',
   acoesVista: ls('cp-acoes-vista', 'cartoes'), ano: null, mostrarConcluidas: false,
   cmpOrdem: 'inicio', cmpDesc: false,
-  refAcao: '', resPeriodo: '90', resOrdem: 'eng', resDesc: true, gradeReels: true, previa: false,
+  refAcao: '', refCat: '', resPeriodo: '90', resOrdem: 'eng', resDesc: true, gradeReels: true, previa: false,
   postAberto: null,          // id do post no painel lateral ('novo' para um post novo)
   novoPost: null,            // dados iniciais do post novo
 };
-const D = { tarefas: [], posts: [], orc: [], forn: [], gastos: [], pilares: [], vendas: null, imgs: [], refs: [], modelos: [] };
+const D = { tarefas: [], posts: [], orc: [], forn: [], gastos: [], pilares: [], vendas: null, imgs: [], refs: [], modelos: [], refCats: [] };
 
 const CANAIS_POST = [['feed', 'Feed'], ['reels', 'Reels'], ['carrossel', 'Carrossel'], ['stories', 'Stories'], ['whatsapp', 'WhatsApp'], ['presencial', 'Presencial'], ['outro', 'Outro']];
 const STATUS_POST = [['ideia', 'Ideia'], ['roteiro', 'Roteiro'], ['producao', 'Produção'], ['agendado', 'Agendado'], ['publicado', 'Publicado']];
@@ -50,7 +50,7 @@ const atrasado = p => p.data && p.data < hoje() && !['agendado', 'publicado'].in
 const pertoSemPronto = p => p.data && p.data >= hoje() && p.data <= somaDias(hoje(), 3) && ['ideia', 'roteiro'].includes(p.status);
 
 async function carregar() {
-  const [acoes, tarefas, posts, orc, forn, gastos, pilares, imgs, refs, modelos] = await Promise.all([
+  const [acoes, tarefas, posts, orc, forn, gastos, pilares, imgs, refs, modelos, refCats] = await Promise.all([
     q(sb.from('acoes').select('*').order('inicio', { nullsFirst: false }).range(0, 999)),
     q(sb.from('acao_tarefas').select('*').order('prazo', { nullsFirst: false }).range(0, 9999)),
     q(sb.from('posts').select('*').order('data', { nullsFirst: false }).order('hora').range(0, 9999)),
@@ -61,9 +61,10 @@ async function carregar() {
     q(sb.from('post_imagens').select('*').order('ordem').order('created_at').range(0, 99999)),
     q(sb.from('referencias').select('*').order('created_at', { ascending: false }).range(0, 9999)),
     q(sb.from('post_modelos').select('*').order('nome').range(0, 999)),
+    q(sb.from('ref_categorias').select('*').order('ordem').order('nome').range(0, 999)),
   ]);
   S.acoes = acoes;
-  Object.assign(D, { tarefas, posts, orc, forn, pilares, imgs, refs, modelos, vendas: null, gastos: gastos.filter(g => g.tipo === 'saida' && g.status_efetivo !== 'cancelado') });
+  Object.assign(D, { tarefas, posts, orc, forn, pilares, imgs, refs, modelos, refCats, vendas: null, gastos: gastos.filter(g => g.tipo === 'saida' && g.status_efetivo !== 'cancelado') });
 }
 // vendas ligadas a ações (carrega uma vez, quando precisa)
 async function vendasAcoes() {
@@ -636,55 +637,74 @@ mk.trocarDatas = async (e, alvoId) => {
 };
 
 /* ============ mural de referências ============ */
+const refCat = id => D.refCats.find(c => c.id === id);
 function mural() {
-  const filtro = MK.refAcao;
-  const l = D.refs.filter(r => !filtro || (filtro === '-' ? !r.acao_id : r.acao_id === filtro));
+  const fa = MK.refAcao, fc = MK.refCat;
+  const l = D.refs.filter(r => (!fa || (fa === '-' ? !r.acao_id : r.acao_id === fa)) && (!fc || (fc === '-' ? !refCat(r.categoria_id) : r.categoria_id === fc)));
   const usadas = acoesMkt().filter(a => D.refs.some(r => r.acao_id === a.id));
+  const semCat = D.refs.filter(r => !refCat(r.categoria_id)).length;
+  const cats = [...D.refCats].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
   $('mk-corpo').innerHTML = `
     <div class="mk-topo"><div class="mk-per-tit">Mural de referências</div>
       <label class="btn-sec mk-btn-auto" style="cursor:pointer"><input type="file" accept="image/*" multiple hidden onchange="CP.mk.refArquivos(this.files)"><i class="ti ti-photo-plus"></i> Enviar imagens</label></div>
-    <div class="mk-cap mk-cap2">
+    <div class="mk-cap mk-cap3">
       <input class="inp" id="rf-link" placeholder="Cole um link (Instagram, Pinterest, site…) e aperte Enter" onkeydown="if(event.key==='Enter')CP.mk.refLink(this.value)">
-      <select id="rf-acao"><option value="">Referência geral</option>${acoesMkt().map(a => `<option value="${a.id}" ${filtro === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select>
+      <select id="rf-cat" title="Categoria das próximas referências"><option value="">Sem categoria</option>${cats.map(c => `<option value="${c.id}" ${fc === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>
+      <select id="rf-acao" title="Ação das próximas referências"><option value="">Referência geral</option>${acoesMkt().map(a => `<option value="${a.id}" ${fa === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select>
     </div>
-    <div class="mk-filtros"><div class="mk-filtro-acoes">
-      <button class="mk-fa ${!filtro ? 'on' : ''}" style="--cor:var(--text2)" onclick="CP.mk.refFiltro('')">Todas (${D.refs.length})</button>
-      <button class="mk-fa ${filtro === '-' ? 'on' : ''}" style="--cor:var(--text3)" onclick="CP.mk.refFiltro('-')"><span class="pt"></span>Gerais</button>
-      ${usadas.map(a => `<button class="mk-fa ${filtro === a.id ? 'on' : ''}" style="--cor:${a.cor}" onclick="CP.mk.refFiltro('${a.id}')"><span class="pt"></span>${esc(a.nome)} (${D.refs.filter(r => r.acao_id === a.id).length})</button>`).join('')}
-    </div></div>
+    <div class="mk-filtros">
+      <div class="mk-filtro-acoes mk-cats">
+        <button class="mk-fa ${!fc ? 'on' : ''}" style="--cor:var(--text2)" onclick="CP.mk.refFiltroCat('')">Todas (${D.refs.length})</button>
+        ${cats.map(c => `<button class="mk-fa ${fc === c.id ? 'on' : ''}" style="--cor:${c.cor}" onclick="CP.mk.refFiltroCat('${c.id}')" ondblclick="CP.mk.refCatEditar('${c.id}')" title="Duplo clique para editar"><span class="pt"></span>${esc(c.nome)} (${D.refs.filter(r => r.categoria_id === c.id).length})</button>`).join('')}
+        ${semCat && cats.length ? `<button class="mk-fa ${fc === '-' ? 'on' : ''}" style="--cor:var(--text3)" onclick="CP.mk.refFiltroCat('-')"><span class="pt"></span>Sem categoria (${semCat})</button>` : ''}
+        <button class="mk-fa mk-fa-nova" onclick="CP.mk.refCatEditar()"><i class="ti ti-plus"></i> Nova categoria</button>
+        ${fc && fc !== '-' ? `<button class="btn-link" style="font-size:13px" onclick="CP.mk.refCatEditar('${fc}')">editar categoria</button>` : ''}
+      </div>
+      ${usadas.length ? `<div class="mk-filtro-sel"><select onchange="CP.mk.refFiltro(this.value)"><option value="">Todas as ações</option><option value="-" ${fa === '-' ? 'selected' : ''}>Só gerais (sem ação)</option>${usadas.map(a => `<option value="${a.id}" ${fa === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>` : ''}
+    </div>
     <div class="mk-mural" ondragover="CP.mk.sobreArq(event)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('alvo')" ondrop="CP.mk.soltarRef(event)">
-      ${l.map(r => `<div class="mr-item" style="--cor:${r.acao_id ? corAcao(r.acao_id) : 'var(--border2)'}">
+      ${l.map(r => { const c = refCat(r.categoria_id); return `<div class="mr-item" style="--cor:${c ? c.cor : r.acao_id ? corAcao(r.acao_id) : 'var(--border2)'}">
         ${r.tipo === 'imagem' ? `<div class="mr-img" onclick="CP.mk.verRef('${r.id}')">${img(r.thumb)}</div>`
           : `<a class="mr-link" href="${esc(r.url)}" target="_blank" rel="noopener"><i class="ti ti-${/instagram/.test(r.url) ? 'brand-instagram' : /pinterest/.test(r.url) ? 'brand-pinterest' : /tiktok/.test(r.url) ? 'brand-tiktok' : 'link'}"></i><b>${esc(r.titulo || dominio(r.url))}</b><small>${esc(dominio(r.url))}</small></a>`}
-        <div class="mr-rodape" onclick="CP.mk.verRef('${r.id}')">${r.nota ? `<div class="mr-nota">${esc(r.nota)}</div>` : ''}<div class="is">${r.acao_id ? esc(acao(r.acao_id)?.nome || '') : 'geral'}</div></div>
-      </div>`).join('') || '<div class="empty" style="column-span:all">Nenhuma referência ainda. Arraste imagens para cá, cole com Ctrl+V ou cole um link no campo acima.</div>'}
+        <div class="mr-rodape" onclick="CP.mk.verRef('${r.id}')">${r.nota ? `<div class="mr-nota">${esc(r.nota)}</div>` : ''}
+          <div class="mr-tags">${c ? `<span class="mr-cat" style="--cor:${c.cor}">${esc(c.nome)}</span>` : ''}<span class="is">${r.acao_id ? esc(acao(r.acao_id)?.nome || '') : 'geral'}</span></div></div>
+      </div>`; }).join('') || `<div class="empty" style="column-span:all">${D.refs.length ? 'Nenhuma referência neste filtro.' : 'Nenhuma referência ainda.'} Arraste imagens para cá, cole com Ctrl+V ou cole um link no campo acima.</div>`}
     </div>`;
 }
 mk.refFiltro = v => { MK.refAcao = v; mural(); };
+mk.refFiltroCat = v => { MK.refCat = v; mural(); };
 mk.soltarRef = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); e.currentTarget.classList.remove('alvo'); mk.refArquivos(e.dataTransfer.files); };
 const refAcaoSel = () => ($('rf-acao')?.value ?? (MK.refAcao && MK.refAcao !== '-' ? MK.refAcao : '')) || null;
+const refCatSel = () => ($('rf-cat')?.value ?? (MK.refCat && MK.refCat !== '-' ? MK.refCat : '')) || null;
+// mantém as escolhas de categoria e ação depois de redesenhar o mural
+function muralMantendo() {
+  const c = $('rf-cat')?.value, a = $('rf-acao')?.value;
+  mural();
+  if (c != null && $('rf-cat')) $('rf-cat').value = c;
+  if (a != null && $('rf-acao')) $('rf-acao').value = a;
+}
 mk.refArquivos = async files => {
   files = [...files].filter(f => f.type.startsWith('image/'));
   if (!files.length) return;
-  const acaoId = refAcaoSel();
+  const acaoId = refAcaoSel(), catId = refCatSel();
   toast(`Enviando ${files.length} imagem(ns)…`);
   let ok = 0;
   for (const f of files) {
     try {
       const r = await enviarImagem(f, 'referencias');
-      D.refs.unshift(await q(sb.from('referencias').insert({ tipo: 'imagem', acao_id: acaoId, path: r.path, thumb: r.thumb }).select().single()));
+      D.refs.unshift(await q(sb.from('referencias').insert({ tipo: 'imagem', acao_id: acaoId, categoria_id: catId, path: r.path, thumb: r.thumb }).select().single()));
       ok++;
     } catch (e) { toast(`Não foi possível enviar ${f.name}`, true); }
   }
   if (ok) toast(`${ok} referência${ok > 1 ? 's' : ''} adicionada${ok > 1 ? 's' : ''}`);
-  mural();
+  muralMantendo();
 };
 mk.refLink = async url => {
   url = (url || '').trim();
   if (!/^https?:\/\//.test(url)) return toast('Cole um link começando com http', true);
-  D.refs.unshift(await q(sb.from('referencias').insert({ tipo: 'link', acao_id: refAcaoSel(), url }).select().single()));
+  D.refs.unshift(await q(sb.from('referencias').insert({ tipo: 'link', acao_id: refAcaoSel(), categoria_id: refCatSel(), url }).select().single()));
   toast('Link guardado');
-  mural();
+  muralMantendo();
   setTimeout(() => $('rf-link')?.focus(), 30);
 };
 mk.verRef = id => {
@@ -693,17 +713,20 @@ mk.verRef = id => {
     ${r.tipo === 'imagem' ? `<div class="mr-grande">${img(r.path)}</div>` : `<div class="field"><label>Link</label><input id="rf-url" value="${esc(r.url)}"><a class="btn-link" href="${esc(r.url)}" target="_blank" rel="noopener">Abrir link</a></div>
       <div class="field"><label>Título</label><input id="rf-tit" value="${esc(r.titulo)}" placeholder="Ex.: Reels da @fulana com transição"></div>`}
     <div class="field"><label>Anotação (o que chamou atenção)</label><textarea id="rf-nota">${esc(r.nota)}</textarea></div>
-    <div class="field"><label>Ação</label><select id="rf-acao-ed"><option value="">Referência geral</option>${acoesMkt().map(a => `<option value="${a.id}" ${r.acao_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
+    <div class="r2">
+      <div class="field"><label>Categoria</label><select id="rf-cat-ed"><option value="">Sem categoria</option>${D.refCats.map(c => `<option value="${c.id}" ${r.categoria_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+      <div class="field"><label>Ação</label><select id="rf-acao-ed"><option value="">Referência geral</option>${acoesMkt().map(a => `<option value="${a.id}" ${r.acao_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
+    </div>
     <div class="mact"><button class="btn-go" onclick="CP.mk.salvarRef('${id}')">Salvar</button><button class="btn-danger" onclick="CP.mk.apagarRef('${id}')">Excluir</button></div>`);
 };
 mk.salvarRef = async id => {
   const r = D.refs.find(x => x.id === id);
-  const o = { nota: $('rf-nota').value.trim() || null, acao_id: $('rf-acao-ed').value || null };
+  const o = { nota: $('rf-nota').value.trim() || null, acao_id: $('rf-acao-ed').value || null, categoria_id: $('rf-cat-ed').value || null };
   if (r.tipo === 'link') { o.url = $('rf-url').value.trim(); o.titulo = $('rf-tit').value.trim() || null; }
   await q(sb.from('referencias').update(o).eq('id', id));
   Object.assign(r, o);
   fecharModal(); toast('Referência salva');
-  if (MK.aba === 'referencias' && !MK.acaoId) mural();
+  if (MK.aba === 'referencias' && !MK.acaoId) muralMantendo();
 };
 mk.apagarRef = async id => {
   if (!confirm('Excluir esta referência?')) return;
@@ -712,7 +735,33 @@ mk.apagarRef = async id => {
   if (r.tipo === 'imagem') await apagarArquivos([r.path, r.thumb]);
   D.refs = D.refs.filter(x => x.id !== id);
   fecharModal();
-  if (MK.aba === 'referencias' && !MK.acaoId) mural();
+  if (MK.aba === 'referencias' && !MK.acaoId) muralMantendo();
+};
+// categorias do mural (ex.: Poses, Cenários, Cores, Legendas)
+mk.refCatEditar = id => {
+  const c = id ? refCat(id) : { cor: PALETA[D.refCats.length % PALETA.length] };
+  const n = id ? D.refs.filter(r => r.categoria_id === id).length : 0;
+  abrirModal(`<h3>${id ? 'Editar categoria' : 'Nova categoria'}<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="field"><label>Nome</label><input id="rc-nome" value="${esc(c.nome)}" placeholder="Ex.: Poses, Cenários, Paleta de cores" onkeydown="if(event.key==='Enter')CP.mk.refCatSalvar('${id || ''}')"></div>
+    <div class="field"><label>Cor</label><div class="mk-cores" id="ea-cor">${PALETA.map(x => `<button class="${c.cor === x ? 'on' : ''}" style="background:${x}" data-v="${x}" onclick="CP.mk.escolherCor(this)"></button>`).join('')}</div></div>
+    <div class="mact"><button class="btn-go" onclick="CP.mk.refCatSalvar('${id || ''}')">Salvar</button>
+    ${id ? `<button class="btn-danger" onclick="CP.mk.refCatApagar('${id}')">Excluir categoria${n ? ` (as ${n} referências ficam sem categoria)` : ''}</button>` : ''}</div>`);
+  setTimeout(() => $('rc-nome')?.focus(), 50);
+};
+mk.refCatSalvar = async id => {
+  const o = { nome: $('rc-nome').value.trim(), cor: document.querySelector('#ea-cor button.on')?.dataset.v || '#8a6d3b' };
+  if (!o.nome) return toast('Informe o nome', true);
+  if (id) { await q(sb.from('ref_categorias').update(o).eq('id', id)); Object.assign(refCat(id), o); }
+  else { const n = await q(sb.from('ref_categorias').insert({ ...o, ordem: D.refCats.length + 1 }).select().single()); D.refCats.push(n); MK.refCat = n.id; }
+  fecharModal(); toast('Categoria salva'); mural();
+};
+mk.refCatApagar = async id => {
+  if (!confirm('Excluir esta categoria? As referências dela continuam no mural, sem categoria.')) return;
+  await q(sb.from('ref_categorias').delete().eq('id', id));
+  D.refCats = D.refCats.filter(c => c.id !== id);
+  D.refs.forEach(r => { if (r.categoria_id === id) r.categoria_id = null; });
+  if (MK.refCat === id) MK.refCat = '';
+  fecharModal(); mural();
 };
 
 /* ============ resultados dos posts publicados ============ */

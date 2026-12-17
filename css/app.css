@@ -596,3 +596,12 @@ body.tl-arrastando,body.tl-arrastando *{cursor:grabbing!important;user-select:no
 .mk-col-novo:hover{border-color:var(--c1);color:var(--c1)}
 .mk-ideias{grid-template-columns:repeat(var(--cols),minmax(230px,1fr)) 130px}
 @media(min-width:1000px){.mk-ideias{grid-template-columns:repeat(var(--cols),minmax(200px,1fr)) 130px}}
+
+/* categorias do mural */
+.mk-cap3{grid-template-columns:1fr}
+.mk-cats{flex-wrap:wrap;overflow:visible}
+.mk-fa-nova{border-style:dashed;color:var(--text2)}
+.mk-fa-nova:hover{border-color:var(--c1);color:var(--c1)}
+.mr-tags{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px}
+.mr-cat{font-size:11px;font-weight:600;color:var(--cor);background:color-mix(in srgb,var(--cor) 12%,transparent);border-radius:99px;padding:1px 8px}
+@media(min-width:1000px){.mk-cap3{grid-template-columns:1fr 200px 240px}}
