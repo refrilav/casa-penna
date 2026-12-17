@@ -370,3 +370,83 @@ body.arrastando [ondrop]{transition:background .1s}
   .com-painel .mk-cal-area{grid-template-columns:minmax(0,1fr) 220px}
   .mk-dia{min-height:150px}
 }
+
+/* ----- marketing, bloco 2: pilares, ideias, linha do tempo, comparação, página da ação ----- */
+.pc-pilar{font-size:10px;color:var(--text2);margin-top:3px;display:flex;align-items:center;gap:4px}
+.pc-pilar::before{content:'';width:7px;height:7px;border-radius:2px;background:var(--pc);flex-shrink:0}
+.mk-pilares{margin:0 0 10px}
+.mk-pilares-tit{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.mk-pilares-tit .btn-link{font-size:12px;padding:0}
+.mk-pilares-barra{display:flex;height:10px;border-radius:99px;overflow:hidden;gap:2px;background:var(--surface2)}
+.mk-pilares-barra div{cursor:pointer;min-width:4px}
+.mk-pilares-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--text2);margin-top:6px}
+.mk-pilares-leg span{display:flex;align-items:center;gap:5px}
+.mk-pilares-leg i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.mk-pilares-leg b{color:var(--text)}
+.mk-pilares-leg small{font-size:10px;color:var(--text3)}
+.mk-pilares-leg small.acima{color:var(--c4)}.mk-pilares-leg small.abaixo{color:var(--c3)}
+.mk-cap{display:grid;grid-template-columns:1fr;gap:8px;padding:0 16px 10px}
+.mk-cap select{background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:9px 10px;font-size:13px}
+.mk-ideias .mk-col{min-height:40vh}
+.mk-check{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);cursor:pointer}
+.mk-feitas summary{cursor:pointer;font-size:12px;color:var(--text2);padding:8px 0 2px}
+
+/* linha do tempo */
+.mk-tl{margin:0 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+.mk-tl-linha{display:grid;grid-template-columns:220px 1fr;border-bottom:1px solid var(--border);min-height:46px}
+.mk-tl-linha.cab{background:var(--surface2);min-height:30px}
+.mk-tl-linha.rodape{border-bottom:none;min-height:22px;background:var(--surface)}
+.mk-tl-nome{padding:8px 10px;font-size:13px;font-weight:500;display:flex;align-items:center;gap:7px;cursor:pointer;border-right:1px solid var(--border);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mk-tl-linha.cab .mk-tl-nome{cursor:default}
+.mk-tl-nome:hover{color:var(--c1)}
+.mk-tl-trilho{position:relative}
+.mk-tl-mes{position:absolute;top:0;bottom:0;font-size:11px;color:var(--text2);text-transform:uppercase;padding:8px 0 0 6px;border-left:1px solid var(--border)}
+.mk-tl-grade{position:absolute;top:0;bottom:0;border-left:1px solid var(--border);opacity:.6}
+.mk-tl-hoje{position:absolute;top:0;bottom:0;border-left:2px solid var(--c5);z-index:1;opacity:.6}
+.mk-tl-hoje-txt{position:absolute;top:3px;font-size:10px;color:var(--c5);transform:translateX(-50%);font-weight:600}
+.mk-tl-barra{position:absolute;top:8px;height:22px;background:var(--cor);border-radius:6px;color:#fff;font-size:11px;font-weight:500;display:flex;align-items:center;cursor:grab;z-index:2;box-shadow:0 1px 3px rgba(0,0,0,.15);min-width:6px}
+.mk-tl-barra.st-a-concluida,.mk-tl-barra.st-a-cancelada{opacity:.45}
+.mk-tl-barra.st-a-planejada{background:repeating-linear-gradient(135deg,var(--cor) 0 8px,color-mix(in srgb,var(--cor) 80%,#fff) 8px 16px)}
+.mk-tl-txt{flex:1;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.mk-tl-barra.curta .mk-tl-txt{position:absolute;left:100%;color:var(--text);padding-left:6px;overflow:visible}
+.mk-tl-alca{width:7px;align-self:stretch;cursor:ew-resize;flex-shrink:0}
+.mk-tl-alca:hover{background:rgba(255,255,255,.35)}
+.mk-tl-post{position:absolute;top:34px;width:7px;height:7px;border-radius:50%;background:var(--st);transform:translateX(-50%);cursor:pointer;z-index:3}
+.mk-tl-post:hover{transform:translateX(-50%) scale(1.6)}
+body.tl-arrastando,body.tl-arrastando *{cursor:grabbing!important;user-select:none}
+
+/* comparação */
+.mk-cmp-wrap{overflow-x:auto;margin:0 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.mk-cmp{border-collapse:collapse;width:100%;font-size:13px}
+.mk-cmp th{background:var(--surface2);color:var(--text2);font-weight:500;font-size:12px;text-align:right;padding:9px 10px;cursor:pointer;white-space:nowrap;position:sticky;top:0}
+.mk-cmp th:first-child,.mk-cmp th:nth-child(2){text-align:left}
+.mk-cmp th.on{color:var(--c1)}
+.mk-cmp td{padding:9px 10px;border-top:1px solid var(--border);text-align:right;white-space:nowrap;vertical-align:middle}
+.mk-cmp td:first-child,.mk-cmp td:nth-child(2){text-align:left}
+.mk-cmp tbody tr:hover{background:var(--surface2)}
+.mk-cmp-nome{cursor:pointer;font-weight:500;white-space:normal!important;min-width:180px}
+.mk-cmp-nome .mk-pt{margin-right:6px}
+.mk-cmp-cel{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.mk-cmp-cel i{height:4px;border-radius:99px;background:var(--c1light);display:block;max-width:100%}
+.mk-cmp b.bom{color:var(--c2)}.mk-cmp b.ruim{color:var(--c5)}
+
+/* página da ação */
+.mk-brief{border-top:4px solid var(--cor)}
+.mk-brief-it{margin-bottom:12px;font-size:14px;line-height:1.45;white-space:pre-line}
+.mk-brief-msg{font-family:'Lora',serif;font-style:italic;font-size:16px}
+.mk-brief-dados{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:12px;color:var(--text2);border-top:1px solid var(--border);padding-top:10px}
+.mk-a3{display:block}
+
+@media(min-width:1000px){
+  .mk-cap{grid-template-columns:1fr 220px 180px 130px;padding-left:8px;padding-right:8px}
+  .mk-ideias{grid-template-columns:repeat(var(--cols),minmax(200px,1fr))}
+  .mk-tl,.mk-cmp-wrap{margin-left:8px;margin-right:8px}
+  .mk-a3{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.15fr) minmax(0,1fr);gap:0;align-items:start}
+  .mk-a3 .mk-card{margin-left:8px;margin-right:8px}
+  .mk-a3 .mk-metrics{margin:0 0 10px}
+  .mk-a3 .mk-metrics .mv{font-size:14px}
+  .mk-a3 .mk-sec{padding:0}
+  .mk-a-posts-lista{max-height:calc(100vh - 330px);overflow-y:auto}
+  .com-painel .mk-a3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .com-painel .mk-a3 .mk-a3-col:first-child{grid-column:1/3}
+}

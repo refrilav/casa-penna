@@ -1,6 +1,6 @@
-import { sb, TIPOS_ACAO } from './config.js?v=16';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=16';
-import { S, CP } from './state.js?v=16';
+import { sb, TIPOS_ACAO } from './config.js?v=17';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=17';
+import { S, CP } from './state.js?v=17';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -11,11 +11,13 @@ const MK = {
   mes: hoje().slice(0, 7), semana: null,
   acaoId: null, acaoAba: 'geral',
   vista: ['mes', 'semana', 'canal', 'lista'].includes(ls('cp-cal-vista', 'mes')) ? ls('cp-cal-vista', 'mes') : 'mes',
-  fAcoes: [], fCanal: '', fStatus: '',
+  fAcoes: [], fCanal: '', fStatus: '', fPilar: '',
+  acoesVista: ls('cp-acoes-vista', 'cartoes'), ano: null, mostrarConcluidas: false,
+  cmpOrdem: 'inicio', cmpDesc: false,
   postAberto: null,          // id do post no painel lateral ('novo' para um post novo)
   novoPost: null,            // dados iniciais do post novo
 };
-const D = { tarefas: [], posts: [], orc: [], forn: [], gastos: [] };
+const D = { tarefas: [], posts: [], orc: [], forn: [], gastos: [], pilares: [], vendas: null };
 
 const CANAIS_POST = [['feed', 'Feed'], ['reels', 'Reels'], ['carrossel', 'Carrossel'], ['stories', 'Stories'], ['whatsapp', 'WhatsApp'], ['presencial', 'Presencial'], ['outro', 'Outro']];
 const STATUS_POST = [['ideia', 'Ideia'], ['roteiro', 'Roteiro'], ['producao', 'Produção'], ['agendado', 'Agendado'], ['publicado', 'Publicado']];
@@ -31,6 +33,8 @@ const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const acoesMkt = () => S.acoes.filter(a => a.tipo !== 'negociacao');
 const acao = id => S.acoes.find(a => a.id === id);
 const corAcao = id => acao(id)?.cor || '#8a6d3b';
+const pilar = id => D.pilares.find(x => x.id === id);
+const pilaresAtivos = () => D.pilares.filter(x => x.ativo);
 const periodo = a => a.inicio ? `${dataBR(a.inicio)}${a.fim && a.fim !== a.inicio ? ' a ' + dataBR(a.fim) : ''}` : 'sem data';
 const soma = (l, k) => l.reduce((s, x) => s + Number(x[k] || 0), 0);
 const largo = () => window.matchMedia('(min-width:1000px)').matches;
@@ -42,16 +46,22 @@ const atrasado = p => p.data && p.data < hoje() && !['agendado', 'publicado'].in
 const pertoSemPronto = p => p.data && p.data >= hoje() && p.data <= somaDias(hoje(), 3) && ['ideia', 'roteiro'].includes(p.status);
 
 async function carregar() {
-  const [acoes, tarefas, posts, orc, forn, gastos] = await Promise.all([
+  const [acoes, tarefas, posts, orc, forn, gastos, pilares] = await Promise.all([
     q(sb.from('acoes').select('*').order('inicio', { nullsFirst: false }).range(0, 999)),
     q(sb.from('acao_tarefas').select('*').order('prazo', { nullsFirst: false }).range(0, 9999)),
     q(sb.from('posts').select('*').order('data', { nullsFirst: false }).order('hora').range(0, 9999)),
     q(sb.from('acao_orcamento').select('*').order('created_at').range(0, 9999)),
     q(sb.from('fornecedores').select('*').order('nome').range(0, 999)),
     q(sb.from('v_lancamentos').select('id,acao_id,valor,tipo,status_efetivo').not('acao_id', 'is', null).range(0, 9999)),
+    q(sb.from('pilares').select('*').order('ordem').order('nome').range(0, 99)),
   ]);
   S.acoes = acoes;
-  Object.assign(D, { tarefas, posts, orc, forn, gastos: gastos.filter(g => g.tipo === 'saida' && g.status_efetivo !== 'cancelado') });
+  Object.assign(D, { tarefas, posts, orc, forn, pilares, vendas: null, gastos: gastos.filter(g => g.tipo === 'saida' && g.status_efetivo !== 'cancelado') });
+}
+// vendas ligadas a ações (carrega uma vez, quando precisa)
+async function vendasAcoes() {
+  if (!D.vendas) D.vendas = (await q(sb.from('v_vendas').select('id,acao_id,total,desconto_valor,cliente_id,cancelada,data').not('acao_id', 'is', null).range(0, 99999))).filter(v => !v.cancelada);
+  return D.vendas;
 }
 
 export async function telaMarketing() {
@@ -61,7 +71,7 @@ export async function telaMarketing() {
 }
 
 /* ============ estrutura: menu lateral, conteúdo e painel ============ */
-const MENU = [['calendario', 'calendar-month', 'Calendário'], ['producao', 'layout-kanban', 'Produção'], ['acoes', 'speakerphone', 'Ações'], ['tarefas', 'checkbox', 'Tarefas'], ['fornecedores', 'address-book', 'Fornecedores']];
+const MENU = [['calendario', 'calendar-month', 'Calendário'], ['producao', 'layout-kanban', 'Produção'], ['ideias', 'bulb', 'Ideias'], ['acoes', 'speakerphone', 'Ações'], ['tarefas', 'checkbox', 'Tarefas'], ['fornecedores', 'address-book', 'Fornecedores']];
 
 function desenhar() {
   const hj = hoje();
@@ -83,7 +93,7 @@ function desenhar() {
     <aside class="mk-painel" id="mk-painel"></aside>
   </div>`;
   if (MK.acaoId) paginaAcao();
-  else ({ acoes: listaAcoes, calendario, producao, tarefas: todasTarefas, fornecedores })[MK.aba]();
+  else ({ acoes: telaAcoes, calendario, producao, ideias, tarefas: todasTarefas, fornecedores })[MK.aba]();
   if (MK.postAberto && largo()) painelPost();
 }
 mk.aba = a => { MK.aba = a; MK.acaoId = null; lsSet('cp-mk-aba', a); desenhar(); $('scroll').scrollTop = 0; };
@@ -91,23 +101,25 @@ mk.aba = a => { MK.aba = a; MK.acaoId = null; lsSet('cp-mk-aba', a); desenhar();
 function redesenharCorpo() {
   if (!$('mk-corpo')) return;
   if (MK.acaoId) paginaAcao();
-  else ({ acoes: listaAcoes, calendario, producao, tarefas: todasTarefas, fornecedores })[MK.aba]();
+  else ({ acoes: telaAcoes, calendario, producao, ideias, tarefas: todasTarefas, fornecedores })[MK.aba]();
 }
 
 /* ============ filtros (ação, canal, situação) ============ */
 const filtrar = ps => ps.filter(p => acao(p.acao_id)
   && (!MK.fAcoes.length || MK.fAcoes.includes(p.acao_id))
   && (!MK.fCanal || p.canal === MK.fCanal)
-  && (!MK.fStatus || p.status === MK.fStatus));
+  && (!MK.fStatus || p.status === MK.fStatus)
+  && (!MK.fPilar || (MK.fPilar === '-' ? !p.pilar_id : p.pilar_id === MK.fPilar)));
 
 function barraFiltros(opcoes = {}) {
   const usadas = acoesMkt().filter(a => D.posts.some(p => p.acao_id === a.id));
-  const algum = MK.fAcoes.length || MK.fCanal || MK.fStatus;
+  const algum = MK.fAcoes.length || MK.fCanal || MK.fStatus || MK.fPilar;
   return `<div class="mk-filtros">
     <div class="mk-filtro-acoes">${usadas.map(a => `<button class="mk-fa ${MK.fAcoes.includes(a.id) ? 'on' : ''} ${MK.fAcoes.length && !MK.fAcoes.includes(a.id) ? 'apagada' : ''}" style="--cor:${a.cor || '#8a6d3b'}" onclick="CP.mk.fAcao('${a.id}')" title="${esc(a.nome)}"><span class="pt"></span>${esc(a.nome)}</button>`).join('')}</div>
     <div class="mk-filtro-sel">
       <select onchange="CP.mk.fCanal(this.value)"><option value="">Todos os canais</option>${CANAIS_POST.map(([v, l]) => `<option value="${v}" ${MK.fCanal === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${opcoes.semStatus ? '' : `<select onchange="CP.mk.fStatus(this.value)"><option value="">Todas as situações</option>${STATUS_POST.map(([v, l]) => `<option value="${v}" ${MK.fStatus === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
+      ${opcoes.semPilar || !D.pilares.length ? '' : `<select onchange="CP.mk.fPilar(this.value)"><option value="">Todos os pilares</option>${pilaresAtivos().map(x => `<option value="${x.id}" ${MK.fPilar === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}<option value="-" ${MK.fPilar === '-' ? 'selected' : ''}>Sem pilar</option></select>`}
       ${algum ? `<button class="btn-link" onclick="CP.mk.limparFiltros()">Limpar filtros</button>` : ''}
     </div>
   </div>`;
@@ -115,7 +127,8 @@ function barraFiltros(opcoes = {}) {
 mk.fAcao = id => { MK.fAcoes = MK.fAcoes.includes(id) ? MK.fAcoes.filter(x => x !== id) : [...MK.fAcoes, id]; redesenharCorpo(); };
 mk.fCanal = v => { MK.fCanal = v; redesenharCorpo(); };
 mk.fStatus = v => { MK.fStatus = v; redesenharCorpo(); };
-mk.limparFiltros = () => { MK.fAcoes = []; MK.fCanal = ''; MK.fStatus = ''; redesenharCorpo(); };
+mk.fPilar = v => { MK.fPilar = v; redesenharCorpo(); };
+mk.limparFiltros = () => { MK.fAcoes = []; MK.fCanal = ''; MK.fStatus = ''; MK.fPilar = ''; redesenharCorpo(); };
 
 /* ============ cartão do post (calendário, semana, produção) ============ */
 function cartao(p, tam = 'p') {
@@ -128,6 +141,7 @@ function cartao(p, tam = 'p') {
     <div class="pc-top"><i class="ti ti-${ICONE_CANAL[p.canal] || 'dots'}"></i>${p.hora ? `<span>${esc(p.hora)}</span>` : ''}<span class="pc-st">${label(STATUS_POST, p.status)}</span></div>
     <div class="pc-tit">${esc(p.titulo)}</div>
     ${tam !== 'p' ? `<div class="pc-acao">${esc(acao(p.acao_id)?.nome || '')}</div>` : ''}
+    ${tam !== 'p' && pilar(p.pilar_id) ? `<div class="pc-pilar" style="--pc:${pilar(p.pilar_id).cor}">${esc(pilar(p.pilar_id).nome)}</div>` : ''}
     ${tam === 'g' && p.roteiro ? `<div class="pc-rot">${esc(p.roteiro.slice(0, 160))}${p.roteiro.length > 160 ? '…' : ''}</div>` : ''}
     ${tam === 'k' && p.data ? `<div class="pc-data ${alerta}">${alerta === 'atras' ? 'atrasado · ' : ''}${diaSemana(p.data)} ${dataBR(p.data)}</div>` : tam === 'k' ? '<div class="pc-data">sem data</div>' : ''}
   </div>`;
@@ -162,6 +176,7 @@ mk.soltar = async (e, campo, valor) => {
   if (copia) {
     const { id: _, created_at, ...dados } = p;
     const o = { ...dados, [campo]: novo, status: campo === 'status' ? novo : 'ideia', publicado_link: null };
+    delete o.pc_tmp;
     const n = await q(sb.from('posts').insert(o).select().single());
     D.posts.push(n);
     toast(`Post duplicado${campo === 'data' ? (novo ? ' para ' + dataBR(novo) : ' em sem data') : ''}`);
@@ -173,7 +188,8 @@ mk.soltar = async (e, campo, valor) => {
     if (error) { p[campo] = antes; toast('Não foi possível mover o post', true); }
     else {
       ultimoMov = { id, campo, antes };
-      toast(campo === 'data' ? (novo ? `Reagendado para ${diaSemana(novo)} ${dataBR(novo)} · Ctrl+Z desfaz` : 'Movido para sem data · Ctrl+Z desfaz') : `Agora em ${label(STATUS_POST, novo)} · Ctrl+Z desfaz`);
+      toast(campo === 'data' ? (novo ? `Reagendado para ${diaSemana(novo)} ${dataBR(novo)} · Ctrl+Z desfaz` : 'Movido para sem data · Ctrl+Z desfaz')
+        : campo === 'pilar_id' ? `Pilar: ${pilar(novo)?.nome || 'sem pilar'} · Ctrl+Z desfaz` : `Agora em ${label(STATUS_POST, novo)} · Ctrl+Z desfaz`);
     }
   }
   ordenar(); redesenharCorpo();
@@ -273,6 +289,7 @@ function vistaMes() {
       ${atras ? `<span class="alerta"><b>${atras}</b> atrasado${atras === 1 ? '' : 's'}</span>` : ''}
       ${proximo ? `<button class="btn-link" onclick="CP.mk.irMes('${proximo.slice(0, 7)}')">Próximo post em ${mesNome(proximo.slice(0, 7))} →</button>` : ''}
     </div>
+    ${equilibrioPilares(ps)}
     ${acs.length ? `<div class="mk-faixas">${acs.map(a => {
       const a0 = a.inicio < ini ? ini : a.inicio, a1 = (a.fim || a.inicio) > fim ? fim : (a.fim || a.inicio);
       const esq = (Number(a0.slice(8)) - 1) / dias * 100, larg = (Number(a1.slice(8)) - Number(a0.slice(8)) + 1) / dias * 100;
@@ -374,6 +391,97 @@ mk.ideiaRapida = async el => {
   setTimeout(() => document.querySelector('.mk-ideia')?.focus(), 30);
 };
 
+/* ============ pilares de conteúdo ============ */
+// barra empilhada: quanto de cada pilar há nos posts, comparado com a meta
+function equilibrioPilares(ps, titulo = 'Pilares no mês') {
+  if (!D.pilares.length || !ps.length) return '';
+  const tot = ps.length;
+  const partes = [...pilaresAtivos().map(x => ({ x, n: ps.filter(p => p.pilar_id === x.id).length })), { x: { nome: 'Sem pilar', cor: 'var(--border2)', id: '-' }, n: ps.filter(p => !pilar(p.pilar_id)).length }].filter(o => o.n);
+  return `<div class="mk-pilares">
+    <div class="mk-pilares-tit">${titulo} <button class="btn-link" onclick="CP.mk.gerenciarPilares()">editar pilares</button></div>
+    <div class="mk-pilares-barra">${partes.map(o => `<div style="flex:${o.n};background:${o.x.cor}" title="${esc(o.x.nome)}: ${o.n} (${Math.round(o.n / tot * 100)}%)" onclick="CP.mk.fPilar('${o.x.id}')"></div>`).join('')}</div>
+    <div class="mk-pilares-leg">${partes.map(o => {
+      const pct = Math.round(o.n / tot * 100), meta = Number(o.x.meta_pct);
+      const dif = o.x.meta_pct != null ? pct - meta : null;
+      return `<span><i style="background:${o.x.cor}"></i>${esc(o.x.nome)} <b>${pct}%</b>${dif != null ? `<small class="${Math.abs(dif) >= 10 ? (dif > 0 ? 'acima' : 'abaixo') : ''}">meta ${meta}%</small>` : ''}</span>`;
+    }).join('')}</div>
+  </div>`;
+}
+
+/* ============ banco de ideias (quadro por pilar) ============ */
+function ideias() {
+  const ps = filtrar(D.posts).filter(p => !p.data || p.status === 'ideia');
+  const prox30 = filtrar(D.posts).filter(p => p.data && p.data >= hoje() && p.data <= somaDias(hoje(), 30));
+  const colunas = [...pilaresAtivos().map(x => ({ id: x.id, nome: x.nome, cor: x.cor, desc: x.descricao })), { id: '', nome: 'Sem pilar', cor: 'var(--text3)', desc: 'Arraste para um pilar' }];
+  $('mk-corpo').innerHTML = `
+    <div class="mk-topo"><div class="mk-per-tit">Banco de ideias</div>
+      <button class="btn-sec mk-btn-auto" onclick="CP.mk.gerenciarPilares()"><i class="ti ti-adjustments"></i> Pilares de conteúdo</button></div>
+    <div class="mk-cap">
+      <input class="inp" id="mk-cap-txt" placeholder="Escreva a ideia e aperte Enter" onkeydown="if(event.key==='Enter')CP.mk.capturar()">
+      <select id="mk-cap-acao">${acoesMkt().map(a => `<option value="${a.id}" ${(MK.fAcoes[0] || acoesMkt().find(x => x.status === 'em_andamento')?.id) === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select>
+      <select id="mk-cap-pilar"><option value="">Sem pilar</option>${pilaresAtivos().map(x => `<option value="${x.id}" ${MK.fPilar === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+      <select id="mk-cap-canal">${CANAIS_POST.map(([v, l]) => `<option value="${v}" ${(MK.fCanal || 'feed') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    </div>
+    ${barraFiltros({ semPilar: true })}
+    <div class="mk-sec">${equilibrioPilares(prox30, 'Pilares nos próximos 30 dias')}</div>
+    <div class="is mk-sec" style="margin-bottom:8px">Aqui ficam as ideias: posts sem data ou ainda em "ideia". Arraste entre as colunas para mudar o pilar. Clique para abrir e dar data.</div>
+    <div class="mk-kanban mk-ideias" style="--cols:${colunas.length}">${colunas.map(c => {
+      const l = ps.filter(p => c.id ? p.pilar_id === c.id : !pilar(p.pilar_id));
+      return `<div class="mk-col" style="--st:${c.cor}" ${alvo('pilar_id', c.id)}>
+        <div class="mk-col-cab"><i></i><b>${esc(c.nome)}</b><span>${l.length}</span></div>
+        ${c.desc ? `<div class="is" style="margin:-2px 0 4px">${esc(c.desc)}</div>` : ''}
+        ${l.map(p => cartao(p, 'k')).join('') || '<div class="mk-vazio">Nenhuma ideia</div>'}
+      </div>`;
+    }).join('')}</div>`;
+}
+mk.capturar = async () => {
+  const t = $('mk-cap-txt').value.trim();
+  if (!t) return;
+  const o = { titulo: t, acao_id: $('mk-cap-acao').value, pilar_id: $('mk-cap-pilar').value || null, canal: $('mk-cap-canal').value, status: 'ideia', data: null };
+  if (!o.acao_id) return toast('Cadastre uma ação primeiro', true);
+  const sel = { a: o.acao_id, p: o.pilar_id || '', c: o.canal };
+  D.posts.push(await q(sb.from('posts').insert(o).select().single()));
+  ideias();
+  $('mk-cap-acao').value = sel.a; $('mk-cap-pilar').value = sel.p; $('mk-cap-canal').value = sel.c;
+  $('mk-cap-txt').focus();
+  toast('Ideia guardada');
+};
+
+mk.gerenciarPilares = () => {
+  abrirModal(`<h3>Pilares de conteúdo<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="info">Os grandes temas que a Casa Penna fala. Cada post recebe um pilar, e o calendário mostra se o mês está equilibrado. A meta é a fatia ideal de cada pilar (a soma não precisa dar 100).</div>
+    <div id="pl-lista">${D.pilares.map(x => `<div class="item click" onclick="CP.mk.pilar('${x.id}')"><span class="mk-pt" style="--cor:${x.cor};width:14px;height:14px"></span>
+      <div class="im"><div class="in">${esc(x.nome)}${x.ativo ? '' : ' <span class="badge bgr">inativo</span>'}</div><div class="is">${esc(x.descricao || '')}</div></div>
+      <div class="iv">${x.meta_pct != null ? inputNum(x.meta_pct) + '%' : ''}</div></div>`).join('') || '<div class="empty">Nenhum pilar.</div>'}</div>
+    <div class="mact"><button class="btn-sec" onclick="CP.mk.pilar()"><i class="ti ti-plus"></i> Novo pilar</button></div>`);
+};
+mk.pilar = id => {
+  const x = id ? pilar(id) : { cor: PALETA[D.pilares.length % PALETA.length], ativo: true };
+  abrirModal(`<h3>${id ? 'Editar pilar' : 'Novo pilar'}<button class="iconbtn x" onclick="CP.mk.gerenciarPilares()"><i class="ti ti-arrow-left"></i></button></h3>
+    <div class="field"><label>Nome</label><input id="pl-nome" value="${esc(x.nome)}"></div>
+    <div class="field"><label>Cor</label><div class="mk-cores" id="ea-cor">${PALETA.map(c => `<button class="${x.cor === c ? 'on' : ''}" style="background:${c}" data-v="${c}" onclick="CP.mk.escolherCor(this)"></button>`).join('')}</div></div>
+    <div class="field"><label>Do que fala</label><input id="pl-desc" value="${esc(x.descricao)}"></div>
+    <div class="field"><label>Meta (% dos posts)</label><input id="pl-meta" inputmode="decimal" value="${inputNum(x.meta_pct)}" placeholder="Opcional"></div>
+    <div class="toggle" onclick="CP.mk.tg('pl-ativo')"><span>Ativo</span><span id="pl-ativo" data-on="${x.ativo ? 1 : 0}">${sw(x.ativo)}</span></div>
+    <div class="mact"><button class="btn-go" onclick="CP.mk.salvarPilar('${id || ''}')">Salvar</button>
+    ${id ? `<button class="btn-danger" onclick="CP.mk.apagarPilar('${id}')">Excluir pilar</button>` : ''}</div>`);
+};
+mk.salvarPilar = async id => {
+  const o = { nome: $('pl-nome').value.trim(), cor: document.querySelector('#ea-cor button.on')?.dataset.v || '#8a6d3b', descricao: $('pl-desc').value.trim() || null,
+    meta_pct: $('pl-meta').value.trim() ? Math.min(100, r2(num($('pl-meta').value))) : null, ativo: $('pl-ativo').dataset.on === '1' };
+  if (!o.nome) return toast('Informe o nome', true);
+  if (id) { await q(sb.from('pilares').update(o).eq('id', id)); Object.assign(pilar(id), o); }
+  else D.pilares.push(await q(sb.from('pilares').insert({ ...o, ordem: D.pilares.length + 1 }).select().single()));
+  toast('Pilar salvo'); mk.gerenciarPilares(); redesenharCorpo();
+};
+mk.apagarPilar = async id => {
+  if (!confirm('Excluir este pilar? Os posts dele ficam sem pilar.')) return;
+  await q(sb.from('pilares').delete().eq('id', id));
+  D.pilares = D.pilares.filter(x => x.id !== id);
+  D.posts.forEach(p => { if (p.pilar_id === id) p.pilar_id = null; });
+  mk.gerenciarPilares(); redesenharCorpo();
+};
+
 /* ============ produção (quadro por situação) ============ */
 function producao() {
   const ps = filtrar(D.posts);
@@ -396,12 +504,23 @@ function producao() {
     <div class="is mk-legenda">Arraste o cartão para outra coluna para mudar a situação. Vermelho = data já passou e o post não está agendado nem publicado. Amarelo = sai em até 3 dias e ainda está em ideia ou roteiro.</div>`;
 }
 
-/* ============ lista de ações ============ */
-function listaAcoes() {
+/* ============ ações: cartões, linha do tempo e comparação ============ */
+function telaAcoes() {
+  if (!largo() && MK.acoesVista === 'linha') MK.acoesVista = 'cartoes';
+  const VISTAS = [['cartoes', 'layout-grid', 'Cartões'], ['linha', 'timeline', 'Linha do tempo'], ['comparar', 'table', 'Comparar']];
+  $('mk-corpo').innerHTML = `<div class="mk-topo"><div class="mk-per-tit">Ações de marketing</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <div class="seg">${VISTAS.filter(v => largo() || v[0] !== 'linha').map(([k, i, l]) => `<button class="${MK.acoesVista === k ? 'on' : ''}" onclick="CP.mk.acoesVista('${k}')"><i class="ti ti-${i}"></i> ${l}</button>`).join('')}</div>
+        <button class="btn-sec mk-btn-auto" onclick="CP.mk.editarAcao()"><i class="ti ti-plus"></i> Nova ação</button></div></div>
+    <div id="mk-acoes-corpo"></div>`;
+  ({ cartoes: cartoesAcoes, linha: linhaDoTempo, comparar: compararAcoes })[MK.acoesVista]();
+}
+mk.acoesVista = v => { MK.acoesVista = v; lsSet('cp-acoes-vista', v); telaAcoes(); };
+
+function cartoesAcoes() {
   const hj = hoje();
   const grupos = [['Em andamento', a => a.status === 'em_andamento'], ['Planejadas', a => a.status === 'planejada'], ['Concluídas e canceladas', a => ['concluida', 'cancelada'].includes(a.status)]];
-  $('mk-corpo').innerHTML = `<div class="mk-topo"><div class="mk-per-tit">Ações de marketing</div>
-      <button class="btn-sec mk-btn-auto" onclick="CP.mk.editarAcao()"><i class="ti ti-plus"></i> Nova ação</button></div>
+  $('mk-acoes-corpo').innerHTML = `
     ${grupos.map(([g, f]) => {
       const l = acoesMkt().filter(f);
       if (!l.length) return '';
@@ -428,6 +547,143 @@ function listaAcoes() {
     }).join('')}`;
 }
 
+/* ---------- linha do tempo do ano ---------- */
+const diasNoAno = y => (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 366 : 365;
+const diaDoAno = d => Math.round((dt(d) - new Date(Number(d.slice(0, 4)), 0, 1)) / 864e5);
+const dataDoDia = (y, n) => { const x = new Date(y, 0, 1); x.setDate(x.getDate() + n); return x.toLocaleDateString('sv-SE'); };
+function anoPadrao() {
+  const y = Number(hoje().slice(0, 4));
+  if (acoesMkt().some(a => a.inicio && a.inicio.startsWith(String(y)))) return y;
+  const prox = acoesMkt().map(a => a.inicio).filter(d => d && d > hoje()).sort()[0];
+  return prox ? Number(prox.slice(0, 4)) : y;
+}
+function linhaDoTempo() {
+  if (!MK.ano) MK.ano = anoPadrao();
+  const y = MK.ano, nd = diasNoAno(y), ini = `${y}-01-01`, fim = `${y}-12-31`;
+  const pct = d => diaDoAno(d) / nd * 100;
+  const lista = acoesMkt().filter(a => MK.mostrarConcluidas || !['concluida', 'cancelada'].includes(a.status));
+  const noAno = lista.filter(a => a.inicio && a.inicio <= fim && (a.fim || a.inicio) >= ini).sort((a, b) => a.inicio < b.inicio ? -1 : 1);
+  const semData = lista.filter(a => !a.inicio);
+  const hj = hoje();
+  const meses = Array.from({ length: 12 }, (_, i) => { const m = `${y}-${String(i + 1).padStart(2, '0')}`; return { m, esq: pct(m + '-01'), larg: (Number(fimMes(m).slice(8))) / nd * 100 }; });
+  const MES3 = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  $('mk-acoes-corpo').innerHTML = `
+    <div class="mk-topo" style="padding-top:0">
+      <div class="mk-nav-per"><button class="iconbtn" onclick="CP.mk.ano(-1)"><i class="ti ti-chevron-left"></i></button><b class="mk-per-tit">${y}</b><button class="iconbtn" onclick="CP.mk.ano(1)"><i class="ti ti-chevron-right"></i></button></div>
+      <label class="mk-check"><input type="checkbox" ${MK.mostrarConcluidas ? 'checked' : ''} onchange="CP.mk.tgConcluidas()"> Mostrar concluídas e canceladas</label>
+    </div>
+    <div class="mk-tl">
+      <div class="mk-tl-linha cab"><div class="mk-tl-nome"></div><div class="mk-tl-trilho">${meses.map((o, i) => `<div class="mk-tl-mes" style="left:${o.esq}%;width:${o.larg}%">${MES3[i]}</div>`).join('')}</div></div>
+      ${noAno.map(a => {
+        const a0 = a.inicio < ini ? ini : a.inicio, a1 = (a.fim || a.inicio) > fim ? fim : (a.fim || a.inicio);
+        const esq = pct(a0), larg = Math.max(0.5, (diaDoAno(a1) - diaDoAno(a0) + 1) / nd * 100);
+        const ps = D.posts.filter(p => p.acao_id === a.id && p.data && p.data >= ini && p.data <= fim);
+        return `<div class="mk-tl-linha"><div class="mk-tl-nome" onclick="CP.mk.abrir('${a.id}')" title="${esc(a.nome)} · ${periodo(a)}"><span class="mk-pt" style="--cor:${a.cor}"></span>${esc(a.nome)}</div>
+          <div class="mk-tl-trilho">
+            ${meses.map(o => `<div class="mk-tl-grade" style="left:${o.esq}%"></div>`).join('')}
+            ${hj >= ini && hj <= fim ? `<div class="mk-tl-hoje" style="left:${pct(hj)}%"></div>` : ''}
+            <div class="mk-tl-barra st-a-${a.status} ${larg < 7 ? 'curta' : ''}" style="--cor:${a.cor};left:${esq}%;width:${larg}%" data-id="${a.id}" onmousedown="CP.mk.tlInicio(event,'${a.id}','mover')">
+              <span class="mk-tl-alca e" onmousedown="event.stopPropagation();CP.mk.tlInicio(event,'${a.id}','ini')"></span>
+              <span class="mk-tl-txt">${esc(a.nome)}</span>
+              <span class="mk-tl-alca d" onmousedown="event.stopPropagation();CP.mk.tlInicio(event,'${a.id}','fim')"></span>
+            </div>
+            ${ps.map(p => `<div class="mk-tl-post st-${p.status}" style="left:${pct(p.data)}%" title="${dataBR(p.data)} · ${esc(p.titulo)} · ${label(STATUS_POST, p.status)}" onclick="CP.mk.post('${p.id}')"></div>`).join('')}
+          </div></div>`;
+      }).join('') || '<div class="empty">Nenhuma ação com data neste ano.</div>'}
+      <div class="mk-tl-linha cab rodape"><div class="mk-tl-nome"></div><div class="mk-tl-trilho">${hj >= ini && hj <= fim ? `<div class="mk-tl-hoje-txt" style="left:${pct(hj)}%">hoje</div>` : ''}</div></div>
+    </div>
+    <div class="is mk-legenda">Arraste a barra para mudar as datas da ação; puxe as pontas para mudar só o início ou só o fim. Os pontinhos embaixo são os posts (cor da situação). Clique no nome para abrir a ação.</div>
+    ${semData.length ? `<div class="card mk-card"><div class="card-title">Ações sem data (${semData.length})</div>${semData.map(a => `<div class="item"><span class="mk-pt" style="--cor:${a.cor}"></span><div class="im click" onclick="CP.mk.abrir('${a.id}')"><div class="in">${esc(a.nome)}</div><div class="is">${label(TIPOS_ACAO, a.tipo)}</div></div><button class="btn-link" onclick="CP.mk.editarAcao('${a.id}')">Definir datas</button></div>`).join('')}</div>` : ''}`;
+}
+mk.ano = n => { MK.ano += n; linhaDoTempo(); };
+mk.tgConcluidas = () => { MK.mostrarConcluidas = !MK.mostrarConcluidas; linhaDoTempo(); };
+
+// arrastar a barra da ação (mover, ou puxar início/fim)
+let TL = null;
+mk.tlInicio = (e, id, modo) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const a = acao(id), barra = e.target.closest('.mk-tl-barra'), trilho = barra.parentElement;
+  TL = { id, modo, x0: e.clientX, pxDia: trilho.getBoundingClientRect().width / diasNoAno(MK.ano), barra, ini: a.inicio, fim: a.fim || a.inicio, d: 0, esq0: parseFloat(barra.style.left), larg0: parseFloat(barra.style.width) };
+  document.body.classList.add('tl-arrastando');
+  window.addEventListener('mousemove', tlMove);
+  window.addEventListener('mouseup', tlFim, { once: true });
+};
+function tlMove(e) {
+  if (!TL) return;
+  const d = Math.round((e.clientX - TL.x0) / TL.pxDia);
+  if (d === TL.d) return;
+  TL.d = d;
+  const nd = diasNoAno(MK.ano), dp = d / nd * 100;
+  let ini = TL.ini, fim = TL.fim;
+  if (TL.modo === 'mover') { ini = somaDias(TL.ini, d); fim = somaDias(TL.fim, d); TL.barra.style.left = (TL.esq0 + dp) + '%'; }
+  if (TL.modo === 'ini') { ini = somaDias(TL.ini, d); if (ini > fim) ini = fim; const real = diaDoAno(ini) - diaDoAno(TL.ini); TL.barra.style.left = (TL.esq0 + real / nd * 100) + '%'; TL.barra.style.width = Math.max(0.5, TL.larg0 - real / nd * 100) + '%'; }
+  if (TL.modo === 'fim') { fim = somaDias(TL.fim, d); if (fim < ini) fim = ini; const real = diaDoAno(fim) - diaDoAno(TL.fim); TL.barra.style.width = Math.max(0.5, TL.larg0 + real / nd * 100) + '%'; }
+  TL.novo = { ini, fim };
+  TL.barra.querySelector('.mk-tl-txt').textContent = `${dataBR(ini).slice(0, 5)} a ${dataBR(fim).slice(0, 5)}`;
+}
+async function tlFim() {
+  window.removeEventListener('mousemove', tlMove);
+  document.body.classList.remove('tl-arrastando');
+  const t = TL; TL = null;
+  if (!t) return;
+  if (!t.d || !t.novo) { if (t.modo === 'mover') mk.abrir(t.id); return; }
+  const a = acao(t.id), antes = { inicio: a.inicio, fim: a.fim };
+  const o = { inicio: t.novo.ini, fim: t.novo.fim };
+  Object.assign(a, o);
+  linhaDoTempo();
+  const { error } = await sb.from('acoes').update(o).eq('id', t.id);
+  if (error) { Object.assign(a, antes); linhaDoTempo(); return toast('Não foi possível mudar as datas', true); }
+  toast(`${a.nome}: ${dataBR(o.inicio)} a ${dataBR(o.fim)}`);
+}
+
+/* ---------- comparação entre ações ---------- */
+async function compararAcoes() {
+  $('mk-acoes-corpo').innerHTML = '<div class="loading">Carregando…</div>';
+  const vendas = await vendasAcoes();
+  const linhas = acoesMkt().map(a => {
+    const vs = vendas.filter(v => v.acao_id === a.id);
+    const ps = D.posts.filter(p => p.acao_id === a.id);
+    const ts = D.tarefas.filter(t => t.acao_id === a.id);
+    const prev = soma(D.orc.filter(x => x.acao_id === a.id && x.status !== 'cancelado'), 'valor_previsto');
+    const gasto = soma(D.gastos.filter(x => x.acao_id === a.id), 'valor');
+    const fat = soma(vs, 'total'), desc = soma(vs, 'desconto_valor');
+    const inv = gasto + desc;
+    return { a, inicio: a.inicio || '9999', posts: ps.length, pub: ps.filter(p => p.status === 'publicado').length,
+      tarefas: ts.length ? Math.round(ts.filter(t => t.status === 'feito').length / ts.length * 100) : null,
+      prev, gasto, vendas: vs.length, clientes: new Set(vs.map(v => v.cliente_id)).size, fat, desc,
+      ticket: vs.length ? fat / vs.length : null, retorno: inv > 0 ? fat / inv : null, custoVenda: vs.length && gasto ? gasto / vs.length : null };
+  });
+  const COLS = [['nome', 'Ação'], ['inicio', 'Período'], ['posts', 'Posts'], ['tarefas', 'Tarefas feitas'], ['prev', 'Orçamento'], ['gasto', 'Gasto'], ['vendas', 'Vendas'], ['clientes', 'Clientes'], ['fat', 'Faturamento'], ['desc', 'Descontos'], ['ticket', 'Ticket médio'], ['custoVenda', 'Custo por venda'], ['retorno', 'Retorno por R$ 1']];
+  const k = MK.cmpOrdem;
+  linhas.sort((x, y) => {
+    const vx = k === 'nome' ? x.a.nome : x[k], vy = k === 'nome' ? y.a.nome : y[k];
+    if (vx == null && vy == null) return 0; if (vx == null) return 1; if (vy == null) return -1;
+    return (vx < vy ? -1 : vx > vy ? 1 : 0) * (MK.cmpDesc ? -1 : 1);
+  });
+  const max = c => Math.max(1, ...linhas.map(l => l[c] || 0));
+  const barra = (v, c, txt) => `<div class="mk-cmp-cel"><span>${txt}</span>${v ? `<i style="width:${v / max(c) * 100}%"></i>` : ''}</div>`;
+  $('mk-acoes-corpo').innerHTML = `<div class="mk-cmp-wrap"><table class="mk-cmp">
+    <thead><tr>${COLS.map(([c, l]) => `<th onclick="CP.mk.cmpOrdenar('${c}')" class="${k === c ? 'on' : ''}">${l}${k === c ? (MK.cmpDesc ? ' ↓' : ' ↑') : ''}</th>`).join('')}</tr></thead>
+    <tbody>${linhas.map(l => `<tr>
+      <td class="mk-cmp-nome" onclick="CP.mk.abrir('${l.a.id}')"><span class="mk-pt" style="--cor:${l.a.cor}"></span>${esc(l.a.nome)}<div class="is">${label(STATUS_ACAO, l.a.status)}</div></td>
+      <td class="is">${l.a.inicio ? periodo(l.a) : '—'}</td>
+      <td>${l.posts ? `${l.pub}/${l.posts}` : '—'}</td>
+      <td>${l.tarefas != null ? l.tarefas + '%' : '—'}</td>
+      <td>${l.prev ? brl(l.prev) : '—'}</td>
+      <td>${barra(l.gasto, 'gasto', l.gasto ? brl(l.gasto) : '—')}</td>
+      <td>${l.vendas || '—'}</td>
+      <td>${l.clientes || '—'}</td>
+      <td>${barra(l.fat, 'fat', l.fat ? brl(l.fat) : '—')}</td>
+      <td>${l.desc ? brl(l.desc) : '—'}</td>
+      <td>${l.ticket ? brl(l.ticket) : '—'}</td>
+      <td>${l.custoVenda ? brl(l.custoVenda) : '—'}</td>
+      <td>${l.retorno ? `<b class="${l.retorno >= 3 ? 'bom' : l.retorno < 1 ? 'ruim' : ''}">${brl(l.retorno)}</b>` : '—'}</td>
+    </tr>`).join('')}</tbody></table></div>
+    <div class="is mk-legenda" style="padding:0 16px">Clique no título da coluna para ordenar. "Retorno por R$ 1" = faturamento ÷ (gasto lançado no financeiro + descontos concedidos). Vendas contam quando a ação foi escolhida como origem do desconto na venda.</div>`;
+}
+mk.cmpOrdenar = c => { if (MK.cmpOrdem === c) MK.cmpDesc = !MK.cmpDesc; else { MK.cmpOrdem = c; MK.cmpDesc = !['nome', 'inicio'].includes(c); } compararAcoes(); };
+
 /* ============ página da ação ============ */
 mk.abrir = id => { MK.acaoId = id; MK.acaoAba = 'geral'; desenhar(); $('scroll').scrollTop = 0; };
 mk.voltar = () => { MK.acaoId = null; desenhar(); };
@@ -445,9 +701,67 @@ function paginaAcao() {
       <button class="iconbtn" onclick="CP.mk.editarAcao('${a.id}')" title="Editar ação"><i class="ti ti-pencil"></i></button>
     </div>
     <div class="tabs" style="padding-top:6px">${STATUS_ACAO.map(([k, l]) => `<button class="chip sm ${a.status === k ? 'on' : ''}" onclick="CP.mk.statusAcao('${k}')">${l}</button>`).join('')}</div>
-    <div class="tabs">${ABAS.map(([k, l]) => `<button class="chip ${MK.acaoAba === k ? 'on' : ''}" onclick="CP.mk.acaoAba('${k}')">${l}</button>`).join('')}</div>
-    <div id="mk-acao"></div>`;
-  ({ geral: acaoGeral, tarefas: acaoTarefas, posts: acaoPosts, orcamento: acaoOrcamento })[MK.acaoAba](a);
+    ${largo() ? `<div class="mk-a3">
+        <div class="mk-a3-col">${blocoBriefing(a)}</div>
+        <div class="mk-a3-col"><div id="mk-a-posts"></div><div id="mk-a-tarefas"></div></div>
+        <div class="mk-a3-col"><div class="card mk-card" id="mk-result"></div>${blocoPostsAcao(a)}<div id="mk-a-orc"></div></div>
+      </div>`
+    : `<div class="tabs">${ABAS.map(([k, l]) => `<button class="chip ${MK.acaoAba === k ? 'on' : ''}" onclick="CP.mk.acaoAba('${k}')">${l}</button>`).join('')}</div>
+    <div id="mk-acao"></div>`}`;
+  if (largo()) { acaoPosts(a); acaoTarefas(a); acaoOrcamento(a); resultadoAcao(a); }
+  else ({ geral: acaoGeral, tarefas: acaoTarefas, posts: acaoPosts, orcamento: acaoOrcamento })[MK.acaoAba](a);
+}
+// onde cada parte da ação é desenhada: colunas no computador, abas no celular
+const elDe = parte => $(largo() ? `mk-a-${parte}` : 'mk-acao');
+
+function blocoBriefing(a) {
+  const campo = (t, v, it) => v ? `<div class="mk-brief-it"><div class="is">${t}</div><div class="${it ? 'mk-brief-msg' : ''}">${esc(v)}</div></div>` : '';
+  const vazio = !a.objetivo && !a.publico && !a.mensagem && !a.oferta;
+  return `<div class="card mk-card mk-brief" style="--cor:${a.cor || '#8a6d3b'}">
+    <div class="card-title"><i class="ti ti-flag"></i> Briefing <button class="btn-link right" style="padding:0" onclick="CP.mk.editarAcao('${a.id}')">editar</button></div>
+    ${campo('Objetivo', a.objetivo)}${campo('Público', a.publico)}${campo('Mensagem central', a.mensagem, true)}${campo('Oferta e condições', a.oferta)}
+    ${vazio ? '<div class="empty" style="padding:8px">Preencha objetivo, público, mensagem e oferta para ter tudo à mão na hora de criar os posts.</div>' : ''}
+    <div class="mk-brief-dados">
+      ${a.desconto_padrao ? `<span><i class="ti ti-discount"></i> ${inputNum(a.desconto_padrao)}% de desconto</span>` : ''}
+      ${a.meta_vendas ? `<span><i class="ti ti-target"></i> meta ${a.meta_vendas} vendas</span>` : ''}
+      ${a.colecao ? `<span><i class="ti ti-hanger"></i> ${esc(a.colecao)}</span>` : ''}
+      ${a.responsavel ? `<span><i class="ti ti-user"></i> ${esc(a.responsavel)}</span>` : ''}
+    </div>
+  </div>`;
+}
+function blocoPostsAcao(a) {
+  const ps = D.posts.filter(p => p.acao_id === a.id);
+  if (!ps.length) return '';
+  const por = STATUS_POST.map(([v, l]) => ({ v, l, n: ps.filter(p => p.status === v).length })).filter(o => o.n);
+  return `<div class="card mk-card"><div class="card-title"><i class="ti ti-photo"></i> Posts por situação <span class="right">${ps.length}</span></div>
+    <div class="mk-pilares-barra">${por.map(o => `<div class="st-${o.v}" style="flex:${o.n};background:var(--st)" title="${o.l}: ${o.n}"></div>`).join('')}</div>
+    <div class="mk-pilares-leg">${por.map(o => `<span class="st-${o.v}"><i style="background:var(--st)"></i>${o.l} <b>${o.n}</b></span>`).join('')}</div>
+    ${D.pilares.length ? equilibrioPilares(ps, 'Pilares desta ação') : ''}
+  </div>`;
+}
+async function resultadoAcao(a) {
+  const el = () => $('mk-result');
+  if (!el()) return;
+  el().innerHTML = '<div class="card-title"><i class="ti ti-chart-bar"></i> Resultados</div><div class="loading" style="padding:10px">Carregando…</div>';
+  const vendas = await vendasAcoes();
+  const ok = vendas.filter(v => v.acao_id === a.id);
+  let col = null;
+  if (a.colecao) {
+    const itens = await q(sb.from('venda_itens').select('qtd,preco_unit,venda_id,vendas!inner(cancelada)').eq('colecao', a.colecao).range(0, 9999));
+    const ok2 = itens.filter(i => !i.vendas?.cancelada);
+    col = { pecas: soma(ok2, 'qtd'), valor: ok2.reduce((s2, i) => s2 + i.qtd * i.preco_unit, 0) };
+  }
+  if (!el() || MK.acaoId !== a.id) return;
+  const n = ok.length, meta = a.meta_vendas;
+  el().innerHTML = `<div class="card-title"><i class="ti ti-chart-bar"></i> Resultados</div>
+    ${a.usa_em_vendas || n ? `<div class="row"><span class="muted">Vendas com esta ação</span><span>${n}${meta ? ` de ${meta}` : ''}</span></div>
+      ${meta ? `<div class="prog" style="margin-bottom:8px"><div class="pf" style="width:${Math.min(100, n / meta * 100)}%"></div></div>` : ''}
+      <div class="row"><span class="muted">Faturamento</span><span>${brl(soma(ok, 'total'))}</span></div>
+      <div class="row"><span class="muted">Clientes</span><span>${new Set(ok.map(v => v.cliente_id)).size}</span></div>
+      <div class="row"><span class="muted">Descontos concedidos</span><span>${brl(soma(ok, 'desconto_valor'))}</span></div>` : ''}
+    ${col ? `<div class="row"><span class="muted">Peças da coleção "${esc(a.colecao)}" vendidas</span><span>${col.pecas}</span></div>
+      <div class="row"><span class="muted">Valor das peças da coleção (antes do desconto)</span><span>${brl(col.valor)}</span></div>` : ''}
+    ${!a.usa_em_vendas && !n && !col ? `<div class="is">Esta ação não gera vendas diretas. ${a.tipo === 'capsula' ? 'Ligue uma coleção no lápis para medir as peças vendidas.' : 'O resultado aparece no aquecimento das outras ações.'}</div>` : ''}`;
 }
 mk.statusAcao = async st => {
   await q(sb.from('acoes').update({ status: st }).eq('id', MK.acaoId));
@@ -455,45 +769,19 @@ mk.statusAcao = async st => {
   paginaAcao();
 };
 
-async function acaoGeral(a) {
+function acaoGeral(a) {
   const prev = soma(D.orc.filter(x => x.acao_id === a.id && x.status !== 'cancelado'), 'valor_previsto');
   const gasto = soma(D.gastos.filter(x => x.acao_id === a.id), 'valor');
-  $('mk-acao').innerHTML = `<div class="mk-acao-geral">
+  $('mk-acao').innerHTML = `${blocoBriefing(a)}
+    <div class="card mk-card" id="mk-result"></div>
+    ${blocoPostsAcao(a)}
     <div class="card mk-card">
-      <div class="card-title"><i class="ti ti-flag"></i> Plano</div>
-      ${a.objetivo ? `<div class="is">Objetivo</div><div style="font-size:14px;margin-bottom:10px">${esc(a.objetivo)}</div>` : ''}
-      ${a.publico ? `<div class="is">Público</div><div style="font-size:14px;margin-bottom:10px">${esc(a.publico)}</div>` : ''}
-      ${a.mensagem ? `<div class="is">Mensagem central</div><div style="font-size:14px;margin-bottom:10px;font-style:italic">"${esc(a.mensagem)}"</div>` : ''}
-      ${a.responsavel ? `<div class="is">Responsável: ${esc(a.responsavel)}</div>` : ''}
-      ${!a.objetivo && !a.publico && !a.mensagem ? `<div class="empty" style="padding:6px">Clique no lápis para preencher objetivo, público e mensagem.</div>` : ''}
-    </div>
-    <div>
-      <div class="card mk-card" id="mk-result"><div class="card-title"><i class="ti ti-chart-bar"></i> Resultados</div><div class="loading" style="padding:10px">Carregando…</div></div>
-      <div class="card mk-card">
-        <div class="card-title"><i class="ti ti-coin"></i> Orçamento</div>
-        <div class="row"><span class="muted">Previsto</span><span>${brl(prev)}</span></div>
-        <div class="row"><span class="muted">Gasto lançado no financeiro</span><span>${brl(gasto)}</span></div>
-        ${prev ? `<div class="prog"><div class="pf" style="width:${Math.min(100, gasto / prev * 100)}%;background:${gasto > prev ? 'var(--c5)' : 'var(--c1)'}"></div></div>` : ''}
-      </div>
-    </div></div>`;
-  const vendas = await q(sb.from('v_vendas').select('id,total,desconto_valor,cliente_id,cancelada').eq('acao_id', a.id).range(0, 9999));
-  const ok = vendas.filter(v => !v.cancelada);
-  let col = null;
-  if (a.colecao) {
-    const itens = await q(sb.from('venda_itens').select('qtd,preco_unit,venda_id,vendas!inner(cancelada)').eq('colecao', a.colecao).range(0, 9999));
-    const ok2 = itens.filter(i => !i.vendas?.cancelada);
-    col = { pecas: soma(ok2, 'qtd'), valor: ok2.reduce((s, i) => s + i.qtd * i.preco_unit, 0) };
-  }
-  const n = ok.length, meta = a.meta_vendas;
-  if (!$('mk-result')) return;
-  $('mk-result').innerHTML = `<div class="card-title"><i class="ti ti-chart-bar"></i> Resultados</div>
-    ${a.usa_em_vendas || n ? `<div class="row"><span class="muted">Vendas com esta ação</span><span>${n}${meta ? ` de ${meta}` : ''}</span></div>
-      ${meta ? `<div class="prog" style="margin-bottom:8px"><div class="pf" style="width:${Math.min(100, n / meta * 100)}%"></div></div>` : ''}
-      <div class="row"><span class="muted">Faturamento</span><span>${brl(soma(ok, 'total'))}</span></div>
-      <div class="row"><span class="muted">Descontos concedidos</span><span>${brl(soma(ok, 'desconto_valor'))}</span></div>` : ''}
-    ${col ? `<div class="row"><span class="muted">Peças da coleção "${esc(a.colecao)}" vendidas</span><span>${col.pecas}</span></div>
-      <div class="row"><span class="muted">Valor das peças da coleção (antes do desconto)</span><span>${brl(col.valor)}</span></div>` : ''}
-    ${!a.usa_em_vendas && !n && !col ? `<div class="is">Esta ação não gera vendas diretas. ${a.tipo === 'capsula' ? 'Ligue uma coleção no lápis para medir as peças vendidas.' : 'O resultado aparece no aquecimento das outras ações.'}</div>` : ''}`;
+      <div class="card-title"><i class="ti ti-coin"></i> Orçamento</div>
+      <div class="row"><span class="muted">Previsto</span><span>${brl(prev)}</span></div>
+      <div class="row"><span class="muted">Gasto lançado no financeiro</span><span>${brl(gasto)}</span></div>
+      ${prev ? `<div class="prog"><div class="pf" style="width:${Math.min(100, gasto / prev * 100)}%;background:${gasto > prev ? 'var(--c5)' : 'var(--c1)'}"></div></div>` : ''}
+    </div>`;
+  resultadoAcao(a);
 }
 
 mk.editarAcao = id => {
@@ -513,6 +801,7 @@ mk.editarAcao = id => {
     <div class="field"><label>Objetivo</label><textarea id="ea-obj">${esc(a.objetivo)}</textarea></div>
     <div class="field"><label>Público</label><textarea id="ea-pub">${esc(a.publico)}</textarea></div>
     <div class="field"><label>Mensagem central</label><textarea id="ea-msg">${esc(a.mensagem)}</textarea></div>
+    <div class="field"><label>Oferta e condições</label><textarea id="ea-oferta" placeholder="Ex.: 20% na primeira semana, cupom SORTE, parcelamento em 6x">${esc(a.oferta)}</textarea></div>
     <div class="r2">
       <div class="field"><label>Meta de vendas</label><input id="ea-meta" inputmode="numeric" value="${a.meta_vendas ?? ''}"></div>
       <div class="field"><label>Desconto padrão (%)</label><input id="ea-desc" inputmode="decimal" value="${inputNum(a.desconto_padrao)}"></div>
@@ -530,6 +819,7 @@ mk.salvarAcao = async id => {
     cor: document.querySelector('#ea-cor button.on')?.dataset.v || null,
     inicio: $('ea-ini').value || null, fim: $('ea-fim').value || null,
     objetivo: $('ea-obj').value.trim() || null, publico: $('ea-pub').value.trim() || null, mensagem: $('ea-msg').value.trim() || null,
+    oferta: $('ea-oferta').value.trim() || null,
     meta_vendas: $('ea-meta').value.trim() ? parseInt($('ea-meta').value, 10) : null,
     desconto_padrao: $('ea-desc').value.trim() ? r2(num($('ea-desc').value)) : null,
     colecao: $('ea-col').value.trim() || null, usa_em_vendas: $('ea-vendas').dataset.on === '1',
@@ -555,7 +845,14 @@ function linhaTarefa(t, mostrarAcao = false) {
 function acaoTarefas(a) {
   const ts = D.tarefas.filter(t => t.acao_id === a.id);
   const abertas = ts.filter(t => t.status !== 'feito'), feitas = ts.filter(t => t.status === 'feito');
-  $('mk-acao').innerHTML = `<div class="sec mk-sec" style="display:flex;gap:8px;margin-bottom:12px">
+  if (largo()) {
+    elDe('tarefas').innerHTML = `<div class="card mk-card"><div class="card-title"><i class="ti ti-checkbox"></i> Tarefas <span class="right">${feitas.length}/${ts.length}</span></div>
+      <input class="inp mk-ideia" id="nt-titulo" placeholder="+ Nova tarefa (Enter)" onkeydown="if(event.key==='Enter')CP.mk.addTarefa()">
+      ${abertas.map(t => linhaTarefa(t)).join('') || '<div class="mk-vazio">Nenhuma tarefa em aberto.</div>'}
+      ${feitas.length ? `<details class="mk-feitas"><summary>Feitas (${feitas.length})</summary>${feitas.map(t => linhaTarefa(t)).join('')}</details>` : ''}</div>`;
+    return;
+  }
+  elDe('tarefas').innerHTML = `<div class="sec mk-sec" style="display:flex;gap:8px;margin-bottom:12px">
       <input class="inp" id="nt-titulo" placeholder="Nova tarefa (Enter)" onkeydown="if(event.key==='Enter')CP.mk.addTarefa()">
       <button class="iconbtn" style="width:46px;height:46px;background:var(--c1);color:#fff;border:none" onclick="CP.mk.addTarefa()"><i class="ti ti-plus"></i></button></div>
     <div class="mk-duas">
@@ -624,10 +921,17 @@ function acaoPosts(a) {
   const g = {};
   ps.forEach(p => (g[p.data || ''] = g[p.data || ''] || []).push(p));
   const chaves = Object.keys(g).sort((x, y) => (x || '9') < (y || '9') ? -1 : 1);
-  $('mk-acao').innerHTML = `<div class="sec mk-sec" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+  const lista = ps.length ? chaves.map(k => `<div class="is mk-lista-dia">${k ? diaSemana(k) + ' · ' + dataBR(k) : 'Sem data definida'}</div>${g[k].map(linhaPost).join('')}`).join('') : '<div class="empty">Nenhum post planejado.</div>';
+  if (largo()) {
+    elDe('posts').innerHTML = `<div class="card mk-card"><div class="card-title"><i class="ti ti-photo"></i> Posts <span class="right">
+        <button class="btn-link" style="padding:0" onclick="CP.mk.verNoCalendario('${a.id}')">ver no calendário</button> · <button class="btn-link" style="padding:0" onclick="CP.mk.post(null,'${a.id}')">+ novo</button></span></div>
+      <div class="mk-a-posts-lista">${lista}</div></div>`;
+    return;
+  }
+  elDe('posts').innerHTML = `<div class="sec mk-sec" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
       <button class="btn-sec mk-btn-auto" onclick="CP.mk.post(null,'${a.id}')"><i class="ti ti-plus"></i> Novo post</button>
       <button class="btn-sec mk-btn-auto" onclick="CP.mk.verNoCalendario('${a.id}')"><i class="ti ti-calendar-month"></i> Ver só esta ação no calendário</button></div>
-    <div class="card mk-card">${ps.length ? chaves.map(k => `<div class="is mk-lista-dia">${k ? diaSemana(k) + ' · ' + dataBR(k) : 'Sem data definida'}</div>${g[k].map(linhaPost).join('')}`).join('') : '<div class="empty">Nenhum post planejado.</div>'}</div>`;
+    <div class="card mk-card">${lista}</div>`;
 }
 mk.verNoCalendario = id => {
   MK.fAcoes = [id]; MK.acaoId = null; MK.aba = 'calendario'; lsSet('cp-mk-aba', 'calendario');
@@ -642,7 +946,7 @@ mk.post = (id, acaoId, data) => {
   if (id) { MK.postAberto = id; MK.novoPost = null; }
   else {
     MK.postAberto = 'novo';
-    MK.novoPost = { acao_id: acaoId || MK.acaoId || MK.fAcoes[0] || acoesMkt().find(a => a.status === 'em_andamento')?.id || acoesMkt()[0]?.id || '', canal: MK.fCanal || 'feed', status: 'ideia', data: data || null };
+    MK.novoPost = { acao_id: acaoId || MK.acaoId || MK.fAcoes[0] || acoesMkt().find(a => a.status === 'em_andamento')?.id || acoesMkt()[0]?.id || '', canal: MK.fCanal || 'feed', status: 'ideia', data: data || null, pilar_id: MK.fPilar && MK.fPilar !== '-' ? MK.fPilar : null };
   }
   if (largo()) {
     const wrap = document.querySelector('.mk-wrap');
@@ -678,6 +982,8 @@ function formPost(p, id, modal) {
     </div>
     <div class="field"><label>Canal</label></div>
     <div class="chips" id="ep-canal">${CANAIS_POST.map(([v, l]) => `<button class="chip sm ${p.canal === v ? 'on' : ''}" data-v="${v}" onclick="CP.mk.escolher('ep-canal',this)"><i class="ti ti-${ICONE_CANAL[v]}"></i> ${l}</button>`).join('')}</div>
+    ${D.pilares.length ? `<div class="field"><label>Pilar</label></div>
+    <div class="chips" id="ep-pilar"><button class="chip sm ${!pilar(p.pilar_id) ? 'on' : ''}" data-v="" onclick="CP.mk.escolher('ep-pilar',this)">Sem pilar</button>${pilaresAtivos().concat(pilar(p.pilar_id) && !pilar(p.pilar_id).ativo ? [pilar(p.pilar_id)] : []).map(x => `<button class="chip sm ${p.pilar_id === x.id ? 'on' : ''}" data-v="${x.id}" onclick="CP.mk.escolher('ep-pilar',this)"><span class="mk-pt" style="--cor:${x.cor}"></span>${esc(x.nome)}</button>`).join('')}</div>` : ''}
     <div class="field"><label>Situação</label></div>
     <div class="chips" id="ep-status">${STATUS_POST.map(([v, l]) => `<button class="chip sm ${st === v ? 'on' : ''}" data-v="${v}" onclick="CP.mk.escolher('ep-status',this)">${l}</button>`).join('')}</div>
     <div class="field"><label>Roteiro</label><textarea id="ep-roteiro" style="min-height:${modal ? 110 : 170}px">${esc(p.roteiro)}</textarea></div>
@@ -702,6 +1008,7 @@ function lerPost() {
   return {
     titulo: $('ep-titulo').value.trim(), acao_id: $('ep-acao').value, data: $('ep-data').value || null, hora: $('ep-hora').value || null,
     canal: escolhido('ep-canal') || 'feed', status: escolhido('ep-status') || 'ideia',
+    ...(document.getElementById('ep-pilar') ? { pilar_id: escolhido('ep-pilar') || null } : {}),
     referencias: $('ep-ref').value.trim() || null, roteiro: $('ep-roteiro').value.trim() || null, legenda: $('ep-legenda').value.trim() || null,
     cta: $('ep-cta').value.trim() || null, arquivos_link: $('ep-arq').value.trim() || null, publicado_link: $('ep-pub').value.trim() || null,
     responsavel: $('ep-resp').value.trim() || null, obs: $('ep-obs').value.trim() || null,
@@ -750,7 +1057,7 @@ function acaoOrcamento(a) {
   const ativos = its.filter(o => o.status !== 'cancelado');
   const gasto = soma(D.gastos.filter(x => x.acao_id === a.id), 'valor');
   const forn = id => D.forn.find(f => f.id === id);
-  $('mk-acao').innerHTML = `<div class="metrics mk-metrics">
+  elDe('orc').innerHTML = `${largo() ? '<div class="card mk-card"><div class="card-title"><i class="ti ti-coin"></i> Orçamento e contratações</div>' : ''}<div class="metrics mk-metrics">
       <div class="metric mp"><div class="ml">Previsto</div><div class="mv">${brl(soma(ativos, 'valor_previsto'))}</div></div>
       <div class="metric mb"><div class="ml">Contratado</div><div class="mv">${brl(soma(ativos.filter(o => o.status !== 'previsto'), 'valor_previsto'))}</div></div>
       <div class="metric mg"><div class="ml">Gasto real</div><div class="mv">${brl(gasto)}</div></div></div>
@@ -759,7 +1066,7 @@ function acaoOrcamento(a) {
         <div class="in" style="white-space:normal">${esc(o.item)}</div>
         <div class="is">${o.fornecedor_id ? esc(forn(o.fornecedor_id)?.nome || '') + ' · ' : ''}<span class="badge ${{ previsto: 'bgr', contratado: 'bb', pago: 'bg', cancelado: 'br' }[o.status]}">${label(STATUS_ORC, o.status)}</span>${o.lancamento_id ? ' <span class="badge bp">no financeiro</span>' : ''}</div></div>
         <div class="iv">${brl(o.valor_previsto)}</div></div>`).join('') : '<div class="empty">Nenhum item de orçamento.</div>'}</div>
-    <div class="is mk-sec" style="padding:0 20px">"Gasto real" soma as despesas do financeiro ligadas a esta ação.</div>`;
+    <div class="is mk-sec" style="padding:0 20px">"Gasto real" soma as despesas do financeiro ligadas a esta ação.</div>${largo() ? '</div>' : ''}`;
 }
 mk.orc = id => {
   const o = id ? D.orc.find(x => x.id === id) : { status: 'previsto', valor_previsto: 0 };
