@@ -1,9 +1,13 @@
-import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO, EMBALAGEM_PADRAO } from './config.js?v=5';
-import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js?v=5';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos } from './state.js?v=5';
+import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO, EMBALAGEM_PADRAO } from './config.js?v=6';
+import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js?v=6';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta } from './state.js?v=6';
 
 let NV;
 const nv = (CP.nv = {});
+
+function novaLinhaPag(formaId, valor) {
+  return { formaId, parcelas: 1, valor, embaixadoraId: '', contaId: contaSugerida(formaId) };
+}
 
 function nova() {
   NV = {
@@ -14,7 +18,7 @@ function nova() {
     acaoId: '', modoDesc: 'pct', descPct: 0, descValor: 0, embaixadoraId: '', grupoId: '', pctAutoGrupo: true,
     canal: 'atelie', freteCobrado: 0, freteCusto: 0, embalagem: 0,
     retirado: true, obs: '',
-    pag: [{ formaId: S.formas.find(f => f.ativo && f.tipo === 'pix')?.id || S.formas[0]?.id, parcelas: 1, valor: 0, embaixadoraId: '' }],
+    pag: [novaLinhaPag(S.formas.find(f => f.ativo && f.tipo === 'pix')?.id || S.formas[0]?.id, 0)],
     pagAuto: true, salvando: false,
   };
 }
@@ -220,6 +224,8 @@ function blocoPagamento() {
       ${f?.tipo === 'credito_loja' ? `<div class="field"><label>Crédito de qual embaixadora?</label><select onchange="CP.nv.pagEmb(${idx},this.value)">
         <option value="">Escolha…</option>${embs.map(e => `<option value="${e.id}" ${p.embaixadoraId === e.id ? 'selected' : ''}>${esc(e.nome)} · saldo ${brl(e.credito_saldo)}</option>`).join('')}</select></div>
         ${!embs.length ? '<div class="warn">Nenhuma embaixadora com crédito disponível.</div>' : ''}` : ''}
+      ${f && f.tipo !== 'credito_loja' ? `<div class="field" style="margin-bottom:4px"><label>Recebido em</label></div>
+        <div class="chips">${S.contas.filter(c => c.ativo).map(c => `<button class="chip sm ${p.contaId === c.id ? 'on' : ''}" onclick="CP.nv.pagConta(${idx},'${c.id}')">${esc(c.nome)}</button>`).join('')}</div>` : ''}
       <div class="is" id="pg-liq-${idx}"></div>
       ${NV.pag.length > 1 ? `<button class="btn-link" onclick="CP.nv.pagRemover(${idx})">Remover esta forma</button>` : ''}
     </div>`;
@@ -356,14 +362,15 @@ nv.canal = c => {
   render();
 };
 
-nv.pagForma = (idx, id) => { NV.pag[idx].formaId = id; NV.pag[idx].parcelas = 1; NV.pag[idx].embaixadoraId = ''; render(); };
+nv.pagForma = (idx, id) => { NV.pag[idx].formaId = id; NV.pag[idx].parcelas = 1; NV.pag[idx].embaixadoraId = ''; NV.pag[idx].contaId = contaSugerida(id); render(); };
+nv.pagConta = (idx, id) => { NV.pag[idx].contaId = id; render(); };
 nv.pagParc = (idx, v) => { NV.pag[idx].parcelas = Number(v); resumo(); };
 nv.pagEmb = (idx, v) => { NV.pag[idx].embaixadoraId = v; };
 nv.pagValor = (idx, v) => { NV.pag[idx].valor = num(v); NV.pagAuto = false; resumo(); };
 nv.pagAdd = () => {
   NV.pagAuto = false;
   const falta = Math.max(0, r2(total() - pago()));
-  NV.pag.push({ formaId: S.formas.find(f => f.ativo)?.id, parcelas: 1, valor: falta, embaixadoraId: '' });
+  NV.pag.push(novaLinhaPag(S.formas.find(f => f.ativo)?.id, falta));
   render();
 };
 nv.pagRemover = idx => { NV.pag.splice(idx, 1); render(); };
@@ -389,6 +396,7 @@ nv.salvar = async () => {
   if (a?.tipo === 'grupos' && !NV.grupoId) return toast('Escolha o grupo', true);
   for (const p of NV.pag) {
     const f = forma(p.formaId);
+    if (num(p.valor) > 0 && f?.tipo !== 'credito_loja' && !p.contaId) return toast(`Escolha em qual conta entrou o ${f?.nome || 'pagamento'}`, true);
     if (num(p.valor) > 0 && f?.tipo === 'credito_loja') {
       if (!p.embaixadoraId) return toast('Escolha de qual embaixadora é o crédito', true);
       const e = S.embaixadoras.find(x => x.id === p.embaixadoraId);
@@ -415,12 +423,13 @@ nv.salvar = async () => {
     retirado: NV.retirado,
     obs: NV.obs.trim(),
     itens: NV.itens.map(i => ({ produto_id: i.produto_id, tipo: i.tipo, descricao: i.brinde ? `${i.descricao} (brinde)` : i.descricao, colecao: i.colecao, qtd: i.qtd, preco_unit: i.brinde ? 0 : i.preco })),
-    pagamentos: NV.pag.filter(p => num(p.valor) > 0).map(p => ({ forma_id: p.formaId, parcelas: p.parcelas, valor: r2(num(p.valor)), embaixadora_id: p.embaixadoraId || null, data: NV.data })),
+    pagamentos: NV.pag.filter(p => num(p.valor) > 0).map(p => ({ forma_id: p.formaId, parcelas: p.parcelas, valor: r2(num(p.valor)), embaixadora_id: p.embaixadoraId || null, conta_id: forma(p.formaId)?.tipo === 'credito_loja' ? null : p.contaId, data: NV.data })),
   };
   NV.salvando = true; $('nv-salvar').disabled = true; $('nv-salvar').textContent = 'Salvando…';
   try {
     const { data, error } = await sb.rpc('registrar_venda', { p: payload });
     if (error) throw error;
+    payload.pagamentos.forEach(p => lembrarConta(p.forma_id, p.conta_id));
     if (NV.novoCliente) {
       const { data: novas } = await sb.from('clientes').select('*').order('nome').range(0, 9999);
       if (novas) S.clientes = novas;

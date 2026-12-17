@@ -1,6 +1,6 @@
-import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=5';
-import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=5';
-import { S, CP, carregarCadastros } from './state.js?v=5';
+import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=6';
+import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=6';
+import { S, CP, carregarCadastros } from './state.js?v=6';
 
 const cd = (CP.cd = {});
 const ABAS = [
@@ -150,6 +150,7 @@ cd.forma = id => {
       { k: 'max_parcelas', l: 'Máximo de parcelas', t: 'int' },
       { k: 'prazo_dias', l: 'Dias até receber', t: 'int', hint: '0 = recebe na hora. Ex.: crédito sem antecipação = 30.' },
       { k: 'parcela_mensal', l: 'Parcelado: recebe uma parcela por mês', t: 'bool' },
+      { k: 'conta_padrao_id', l: 'Conta padrão', t: 'select', opts: S.contas.filter(c => c.ativo).map(c => [c.id, c.nome]), vazio: 'Escolher na hora (lembra a última usada)', hint: 'Deixe sem conta padrão quando o mesmo meio pode cair em contas diferentes (ex.: Pix e cartão de cada CNPJ).' },
     ]),
     { k: 'ativo', l: 'Ativa', t: 'bool' },
   ];

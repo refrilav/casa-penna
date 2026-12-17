@@ -1,17 +1,17 @@
-import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=5';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=5';
-import { S, CP } from './state.js?v=5';
+import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=6';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=6';
+import { S, CP, contaNome } from './state.js?v=6';
 
 const fn = (CP.fn = {});
 const F = { aba: 'resumo', mes: hoje().slice(0, 7), tipo: 'todos', ano: hoje().slice(0, 4) };
-const ABAS = [['resumo', 'Resumo do mês'], ['lancamentos', 'Lançamentos'], ['pagar', 'A pagar e receber'], ['relatorios', 'Relatórios'], ['socias', 'Devolução às sócias']];
+const ABAS = [['resumo', 'Resumo do mês'], ['contas', 'Contas e saldos'], ['lancamentos', 'Lançamentos'], ['pagar', 'A pagar e receber'], ['relatorios', 'Relatórios'], ['socias', 'Devolução às sócias']];
 const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 export function telaFinanceiro() {
   $('view').innerHTML = `<div class="page-title">Financeiro</div>
     <div class="tabs">${ABAS.map(([k, l]) => `<button class="chip sm ${F.aba === k ? 'on' : ''}" onclick="CP.fn.aba('${k}')">${l}</button>`).join('')}</div>
     <div id="fn-corpo"><div class="loading">Carregando…</div></div>`;
-  ({ resumo, lancamentos, pagar, relatorios, socias })[F.aba]();
+  ({ resumo, contas, lancamentos, pagar, relatorios, socias })[F.aba]();
 }
 fn.aba = a => { F.aba = a; telaFinanceiro(); };
 fn.mes = n => { F.mes = somaMes(F.mes, n); telaFinanceiro(); };
@@ -28,6 +28,10 @@ const statusBadge = s => ({ pago: '<span class="badge bg">pago</span>', em_abert
 async function lancsEntre(ini, fim) {
   return q(sb.from('v_lancamentos').select('*').gte('data_vencimento', ini).lte('data_vencimento', fim).order('data_vencimento').range(0, 9999));
 }
+
+const selConta = (id, atual, vazio = 'Escolha a conta…') => `<select id="${id}"><option value="">${vazio}</option>${S.contas.filter(c => c.ativo || c.id === atual).map(c => `<option value="${c.id}" ${atual === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>`;
+const lembrar = (chave, v) => { try { v && localStorage.setItem(chave, v); } catch (e) {} };
+const lembrado = chave => { try { const v = localStorage.getItem(chave); return S.contas.some(c => c.id === v && c.ativo) ? v : ''; } catch (e) { return ''; } };
 
 /* ============ resumo do mês ============ */
 async function resumo() {
@@ -109,7 +113,7 @@ fn.tipo = t => { F.tipo = t; lancamentos(); };
 function linhaLanc(l) {
   const ent = l.tipo === 'entrada';
   return `<div class="item click" onclick="CP.fn.abrir('${l.id}')"><div class="im"><div class="in">${esc(l.descricao)}</div>
-    <div class="is">${esc(l.categoria_nome || 'Sem categoria')}${l.acao_nome ? ' · ' + esc(l.acao_nome) : ''} · ${statusBadge(l.status_efetivo)}</div></div>
+    <div class="is">${esc(l.categoria_nome || 'Sem categoria')}${l.acao_nome ? ' · ' + esc(l.acao_nome) : ''}${l.conta_nome ? ' · ' + esc(l.conta_nome) : ''} · ${statusBadge(l.status_efetivo)}</div></div>
     <div class="iv ${ent ? 'g' : 'r'}" ${l.status_efetivo === 'cancelado' ? 'style="text-decoration:line-through;opacity:.5"' : ''}>${ent ? '' : '− '}${brl(l.valor)}</div></div>`;
 }
 
@@ -137,9 +141,19 @@ async function pagar() {
       <div class="is" style="margin-top:8px">Saldo em aberto de vendas (Pix parcelado, grupos) fica em Vendas → Com saldo em aberto.</div></div>`;
 }
 fn.pagarRapido = async id => {
-  await q(sb.from('lancamentos').update({ status: 'pago', data_pagamento: hoje() }).eq('id', id));
-  toast('Conta paga');
-  telaFinanceiro();
+  const l = await q(sb.from('v_lancamentos').select('*').eq('id', id).single());
+  abrirModal(`<h3>Pagar conta<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="card" style="margin:0 0 10px"><div class="in">${esc(l.descricao)}</div><div class="row"><span class="muted">Valor</span><b>${brl(l.valor)}</b></div></div>
+    <div class="r2"><div class="field"><label>Data do pagamento</label><input id="pr-data" type="date" value="${hoje()}"></div>
+    <div class="field"><label>Saiu de</label>${selConta('pr-conta', l.conta_id || lembrado('cp-conta-saida'))}</div></div>
+    <div class="mact"><button class="btn-go" onclick="CP.fn.pagarOk('${id}')">Confirmar pagamento</button></div>`);
+};
+fn.pagarOk = async id => {
+  const conta = $('pr-conta').value;
+  if (!conta) return toast('Escolha de qual conta saiu', true);
+  await q(sb.from('lancamentos').update({ status: 'pago', data_pagamento: $('pr-data').value || hoje(), conta_id: conta }).eq('id', id));
+  lembrar('cp-conta-saida', conta);
+  fecharModal(); toast('Conta paga'); telaFinanceiro();
 };
 
 /* ============ formulário de lançamento ============ */
@@ -178,6 +192,7 @@ function form(l) {
       <span class="hint">Ligue gastos de marketing à ação para ver quanto cada ação custou e vendeu.</span></div>
     <div class="toggle" onclick="CP.fn.tgPago()"><span>${ent ? 'Já recebi' : 'Já paguei'}</span><span id="lf-pago" data-on="${pago ? 1 : 0}">${sw(pago)}</span></div>
     <div class="field" id="lf-dpag-w" style="${pago ? '' : 'display:none'}"><label>${ent ? 'Data do recebimento' : 'Data do pagamento'}</label><input id="lf-dpag" type="date" value="${l.data_pagamento || l.data_vencimento || hoje()}"></div>
+    <div class="field"><label>${ent ? 'Entrou em' : 'Sai de'}</label>${selConta('lf-conta', l.conta_id || (novo ? lembrado(ent ? 'cp-conta-entrada' : 'cp-conta-saida') : ''), novo ? 'Escolha a conta…' : 'Sem conta')}<span class="hint">Obrigatório quando já está pago. Em aberto, pode escolher na hora de pagar.</span></div>
     ${novo ? `<div class="field"><label>Repetir</label><select id="lf-rep" onchange="CP.fn.rep()">
         <option value="nao">Não repete</option><option value="parc">Parcelado (divide o valor)</option><option value="mensal">Todo mês (mesmo valor)</option></select></div>
       <div class="field" id="lf-n-w" style="display:none"><label id="lf-n-l">Número de parcelas</label><input id="lf-n" inputmode="numeric" value="2"></div>` : ''}
@@ -211,7 +226,11 @@ fn.salvar = async (id, tipo, grupo) => {
   if (valor <= 0) return toast('Informe o valor', true);
   if (!venc) return toast('Informe o vencimento', true);
   const pago = $('lf-pago').dataset.on === '1';
+  const conta = $('lf-conta').value || null;
+  if (pago && !conta) return toast(tipo === 'entrada' ? 'Escolha em qual conta entrou' : 'Escolha de qual conta saiu', true);
+  lembrar(tipo === 'entrada' ? 'cp-conta-entrada' : 'cp-conta-saida', conta);
   const base = {
+    conta_id: conta,
     tipo, origem: 'manual', descricao: desc,
     categoria_id: $('lf-cat').value || null, acao_id: $('lf-acao').value || null,
     status: pago ? 'pago' : 'em_aberto', data_pagamento: pago ? ($('lf-dpag').value || venc) : null,
@@ -261,11 +280,15 @@ fn.excluir = async (id, grupo) => {
 /* ============ relatórios do ano ============ */
 async function relatorios() {
   const ano = F.ano;
-  const [vendas, margem, lancs] = await Promise.all([
+  const [vendas, margem, lancs, pags] = await Promise.all([
     q(sb.from('v_vendas').select('id,data,total,taxas,desconto_valor,acao_id,cliente_id,cancelada,frete_custo,embalagem_custo').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).range(0, 9999)),
     q(sb.from('v_vendas_margem').select('id,custo_pecas,cancelada,data').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).range(0, 9999)),
     lancsEntre(`${Number(ano) - 1}-11-01`, `${Number(ano) + 1}-02-28`),
+    q(sb.from('pagamentos').select('valor,data,conta_id,forma_tipo,vendas!inner(cancelada)').gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).range(0, 9999)),
   ]);
+  const titularDe = id => S.contas.find(c => c.id === id)?.titular || 'Sem conta';
+  const pagsOk = pags.filter(p => !p.vendas?.cancelada && p.forma_tipo !== 'credito_loja');
+  const titulares = [...new Set(pagsOk.map(p => titularDe(p.conta_id)))].sort();
   const vs = vendas.filter(v => !v.cancelada);
   const ls = lancs.filter(l => l.status_efetivo !== 'cancelado');
   const meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
@@ -339,6 +362,15 @@ async function relatorios() {
       <div class="row"><span class="muted">(−) Frete e embalagem</span><span>− ${brl(envio)}</span></div>
       <div class="row tot"><span>Margem de contribuição</span><span>${brl(fatAno - taxas - custoPecas - envio)}</span></div>
       <div class="is" style="margin-top:6px">${fatAno ? `${Math.round((fatAno - taxas - custoPecas - envio) / fatAno * 100)}% das vendas sobram para pagar costureira, custos fixos, marketing, impostos e pró-labore.` : ''}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><i class="ti ti-building-bank"></i> Vendas recebidas por titular</div>
+      ${pagsOk.length ? `<table class="tx" style="font-size:13px"><tr style="color:var(--text2)"><td>Mês</td>${titulares.map(t => `<td ${td}>${esc(t)}</td>`).join('')}</tr>
+        ${meses.map((m, i) => { const pm = pagsOk.filter(p => p.data.startsWith(m)); return pm.length ? `<tr><td>${MES_CURTO[i]}</td>${titulares.map(t => `<td ${td}>${brl(soma(pm.filter(p => titularDe(p.conta_id) === t), 'valor'))}</td>`).join('')}</tr>` : ''; }).join('')}
+        <tr><td><b>Ano</b></td>${titulares.map(t => `<td ${td}><b>${brl(soma(pagsOk.filter(p => titularDe(p.conta_id) === t), 'valor'))}</b></td>`).join('')}</tr></table>
+        <div class="is" style="margin-top:6px">Valor pago pelas clientes (antes da taxa), pela data do pagamento e pelo titular da conta onde entrou.</div>`
+        : '<div class="empty">Nenhum pagamento de venda neste ano.</div>'}
     </div>
 
     <div class="card">
@@ -512,6 +544,7 @@ fn.devolucao = id => {
     </div>
     <div class="toggle" onclick="CP.fn.tgDev()"><span>Já foi pago</span><span id="dv-pago" data-on="${pago ? 1 : 0}">${sw(pago)}</span></div>
     <div class="is" style="margin-bottom:10px">Desligado = fica agendado em "A pagar" para não esquecer.</div>
+    <div class="field"><label>Sai de</label>${selConta('dv-conta', d.conta_id || lembrado('cp-conta-saida'))}</div>
     <div class="field"><label>Observação</label><input id="dv-obs" value="${esc(d.obs)}" placeholder="Ex.: Pix"></div>
     <div class="mact"><button class="btn-go" onclick="CP.fn.salvarDev('${id || ''}')">Salvar</button>
     ${id ? `<button class="btn-danger" onclick="CP.fn.apagarDev('${id}')">Excluir</button>` : ''}</div>`);
@@ -519,7 +552,9 @@ fn.devolucao = id => {
 fn.tgDev = () => { const el = $('dv-pago'); const on = el.dataset.on !== '1'; el.dataset.on = on ? '1' : '0'; el.innerHTML = sw(on); };
 fn.salvarDev = async id => {
   const valor = r2(num($('dv-valor').value)), data = $('dv-data').value, pago = $('dv-pago').dataset.on === '1';
+  const contaDev = $('dv-conta').value || null;
   if (!(valor > 0)) return toast('Informe o valor', true);
+  if (pago && !contaDev) return toast('Escolha de qual conta saiu', true);
   if (!data) return toast('Informe a data', true);
   const s = SOC.lista.find(x => x.socia === F.socia);
   const atual = id ? Number(SOC.devs.find(x => x.id === id).valor) : 0;
@@ -528,7 +563,8 @@ fn.salvarDev = async id => {
   let cat = (S.categorias || []).find(c => c.nome === 'Devolução à sócia');
   if (!cat) { S.categorias = await q(sb.from('categorias_fin').select('*').order('tipo').order('nome').range(0, 999)); cat = S.categorias.find(c => c.nome === 'Devolução à sócia'); }
   if (!cat) return toast('Categoria "Devolução à sócia" não encontrada em Cadastros', true);
-  const o = { tipo: 'saida', origem: 'manual', descricao: `Devolução à sócia ${F.socia}`, socia: F.socia, categoria_id: cat?.id || null, valor, data_vencimento: data, status: pago ? 'pago' : 'em_aberto', data_pagamento: pago ? data : null, obs: $('dv-obs').value.trim() || null };
+  const o = { tipo: 'saida', origem: 'manual', descricao: `Devolução à sócia ${F.socia}`, socia: F.socia, categoria_id: cat?.id || null, valor, data_vencimento: data, status: pago ? 'pago' : 'em_aberto', data_pagamento: pago ? data : null, obs: $('dv-obs').value.trim() || null, conta_id: contaDev };
+  lembrar('cp-conta-saida', contaDev);
   if (id) await q(sb.from('lancamentos').update(o).eq('id', id));
   else await q(sb.from('lancamentos').insert(o));
   fecharModal(); toast('Devolução salva'); socias();
@@ -537,4 +573,142 @@ fn.apagarDev = async id => {
   if (!confirm('Excluir esta devolução?')) return;
   await q(sb.from('lancamentos').delete().eq('id', id));
   fecharModal(); socias();
+};
+
+/* ============ contas e saldos ============ */
+const ICONE_CONTA = { banco: 'building-bank', maquininha: 'device-mobile', dinheiro: 'cash' };
+let CT = { contas: [], semConta: [], transf: [] };
+async function contas() {
+  const [cs, semConta, transf] = await Promise.all([
+    q(sb.from('v_contas').select('*').order('ordem').range(0, 99)),
+    q(sb.from('v_lancamentos').select('*').is('conta_id', null).eq('status_efetivo', 'pago').range(0, 9999)),
+    q(sb.from('transferencias').select('*').order('data', { ascending: false }).order('created_at', { ascending: false }).range(0, 19)),
+  ]);
+  CT = { contas: cs, semConta, transf };
+  S.contas = cs.map(({ saldo, a_receber, ...c }) => c);
+  const ativas = cs.filter(c => c.ativo);
+  const total = soma(ativas, 'saldo'), futuro = soma(ativas, 'a_receber');
+  $('fn-corpo').innerHTML = `
+    ${semConta.length ? `<div class="card" style="border-color:var(--c4)"><div class="card-title" style="color:var(--c4)"><i class="ti ti-alert-triangle"></i> ${semConta.length} movimento${semConta.length === 1 ? '' : 's'} pago${semConta.length === 1 ? '' : 's'} sem conta</div>
+      <div class="is" style="margin-bottom:6px">Eles não entram em nenhum saldo até você dizer onde entraram ou de onde saíram.</div>
+      ${semConta.map(l => `<div class="item"><div class="im"><div class="in" style="white-space:normal">${esc(l.descricao)}</div><div class="is">${dataBR(l.data_efetiva)} · ${l.tipo === 'entrada' ? '+' : '−'} ${brl(l.valor)}</div></div>
+        <select class="inp" style="width:auto;max-width:48%;padding:8px;font-size:14px" onchange="CP.fn.atribuirConta('${l.id}','${l.pagamento_id || ''}',this.value)"><option value="">Conta…</option>${ativas.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>`).join('')}</div>` : ''}
+    <div class="card">
+      <div class="card-title"><i class="ti ti-wallet"></i> Saldo total <span class="right"><b style="font-size:18px;color:var(--${total >= 0 ? 'c2' : 'c5'})">${brl(total)}</b></span></div>
+      ${futuro ? `<div class="is">+ ${brl(futuro)} de cartão ainda para cair nas maquininhas</div>` : ''}
+    </div>
+    <div class="sec" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+      <button class="btn-go" onclick="CP.fn.transferir()"><i class="ti ti-arrows-right-left"></i> Transferir</button>
+      <button class="btn-sec" onclick="CP.fn.conferir()"><i class="ti ti-scale"></i> Conferir saldo</button>
+    </div>
+    <div class="card">${cs.map(c => `<div class="item click" onclick="CP.fn.extrato('${c.id}')">
+        <div style="width:38px;height:38px;border-radius:10px;background:var(--surface2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--c1)"><i class="ti ti-${ICONE_CONTA[c.tipo]}" style="font-size:20px"></i></div>
+        <div class="im"><div class="in">${esc(c.nome)}${c.ativo ? '' : ' <span class="badge bgr">inativa</span>'}</div><div class="is">${esc(c.titular || '')}${Number(c.a_receber) ? ` · + ${brl(c.a_receber)} a cair` : ''}</div></div>
+        <div class="iv ${Number(c.saldo) < 0 ? 'r' : ''}">${brl(c.saldo)}</div></div>`).join('')}</div>
+    ${transf.length ? `<div class="card"><div class="card-title"><i class="ti ti-arrows-right-left"></i> Últimas transferências</div>
+      ${transf.map(t => `<div class="item"><div class="im"><div class="in" style="white-space:normal">${esc(contaNome(t.conta_origem_id))} → ${esc(contaNome(t.conta_destino_id))}</div><div class="is">${dataBR(t.data)}${t.obs ? ' · ' + esc(t.obs) : ''}</div></div>
+        <div class="iv">${brl(t.valor)}</div><button class="delbtn" onclick="CP.fn.apagarTransf('${t.id}')"><i class="ti ti-trash"></i></button></div>`).join('')}</div>` : ''}
+    <div class="sec"><button class="btn-link" onclick="CP.fn.editarConta()">+ Nova conta</button></div>`;
+}
+
+fn.atribuirConta = async (lancId, pagId, contaId) => {
+  if (!contaId) return;
+  if (pagId) await q(sb.from('pagamentos').update({ conta_id: contaId }).eq('id', pagId));
+  else await q(sb.from('lancamentos').update({ conta_id: contaId }).eq('id', lancId));
+  toast('Conta definida'); contas();
+};
+
+fn.extrato = async id => {
+  const c = CT.contas.find(x => x.id === id);
+  const movs = await q(sb.from('v_extrato').select('*').eq('conta_id', id).gte('data', c.data_saldo_inicial).order('data').range(0, 9999));
+  let saldo = Number(c.saldo_inicial);
+  const linhas = movs.map(m => { saldo += Number(m.valor); return { ...m, saldo }; }).reverse();
+  abrirModal(`<h3>${esc(c.nome)}<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="metrics" style="grid-template-columns:1fr 1fr;margin:0 0 10px">
+      <div class="metric mg"><div class="ml">Saldo atual</div><div class="mv">${brl(c.saldo)}</div></div>
+      <div class="metric mb"><div class="ml">A cair (cartão)</div><div class="mv">${brl(c.a_receber)}</div></div></div>
+    <div class="card" style="margin:0 0 10px">
+      ${linhas.length ? linhas.map(m => `<div class="item"><div class="im"><div class="in" style="white-space:normal">${esc(m.descricao)}</div><div class="is">${dataBR(m.data)} · saldo ${brl(m.saldo)}</div></div>
+        <div class="iv ${Number(m.valor) >= 0 ? 'g' : 'r'}">${Number(m.valor) >= 0 ? '+' : '−'} ${brl(Math.abs(m.valor))}</div></div>`).join('') : '<div class="empty">Nenhum movimento desde o saldo inicial.</div>'}
+      <div class="row" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px"><span class="muted">Saldo inicial em ${dataBR(c.data_saldo_inicial)}</span><span>${brl(c.saldo_inicial)}</span></div>
+    </div>
+    <div class="mact"><button class="btn-sec" onclick="CP.fn.editarConta('${c.id}')"><i class="ti ti-pencil"></i> Editar conta e saldo inicial</button></div>`);
+};
+
+fn.editarConta = id => {
+  const c = id ? CT.contas.find(x => x.id === id) : { tipo: 'banco', ativo: true, saldo_inicial: 0, data_saldo_inicial: hoje(), ordem: CT.contas.length + 1 };
+  abrirModal(`<h3>${id ? 'Editar conta' : 'Nova conta'}<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="field"><label>Nome</label><input id="ec-nome" value="${esc(c.nome)}"></div>
+    <div class="r2">
+      <div class="field"><label>Titular (CNPJ)</label><input id="ec-tit" value="${esc(c.titular)}" placeholder="Rosane, Daniella…"></div>
+      <div class="field"><label>Tipo</label><select id="ec-tipo">${[['banco', 'Banco'], ['maquininha', 'Maquininha'], ['dinheiro', 'Dinheiro']].map(([v, l]) => `<option value="${v}" ${c.tipo === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    </div>
+    <div class="r2">
+      <div class="field"><label>Saldo inicial (R$)</label><input id="ec-saldo" inputmode="decimal" value="${inputNum(c.saldo_inicial)}"></div>
+      <div class="field"><label>Na data</label><input id="ec-data" type="date" value="${c.data_saldo_inicial}"></div>
+    </div>
+    <div class="is" style="margin-bottom:10px">Saldo no começo desse dia, como está no extrato. O sistema soma tudo que entrou e saiu a partir dessa data.</div>
+    <div class="toggle" onclick="CP.fn.tgConta()"><span>Conta ativa</span><span id="ec-ativo" data-on="${c.ativo ? 1 : 0}">${sw(c.ativo)}</span></div>
+    <div class="mact"><button class="btn-go" onclick="CP.fn.salvarConta('${id || ''}')">Salvar</button></div>`);
+};
+fn.tgConta = () => { const el = $('ec-ativo'); const on = el.dataset.on !== '1'; el.dataset.on = on ? '1' : '0'; el.innerHTML = sw(on); };
+fn.salvarConta = async id => {
+  const o = { nome: $('ec-nome').value.trim(), titular: $('ec-tit').value.trim() || null, tipo: $('ec-tipo').value, saldo_inicial: r2(num($('ec-saldo').value)), data_saldo_inicial: $('ec-data').value || hoje(), ativo: $('ec-ativo').dataset.on === '1' };
+  if (!o.nome) return toast('Informe o nome', true);
+  if (id) await q(sb.from('contas').update(o).eq('id', id));
+  else await q(sb.from('contas').insert({ ...o, ordem: CT.contas.length + 1 }));
+  fecharModal(); toast('Conta salva'); contas();
+};
+
+fn.transferir = () => {
+  abrirModal(`<h3>Transferência entre contas<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="field"><label>Saiu de</label>${selConta('tr-de', lembrado('cp-transf-de'))}</div>
+    <div class="field"><label>Entrou em</label>${selConta('tr-para', lembrado('cp-transf-para'))}</div>
+    <div class="r2">
+      <div class="field"><label>Valor (R$)</label><input id="tr-valor" inputmode="decimal"></div>
+      <div class="field"><label>Data</label><input id="tr-data" type="date" value="${hoje()}"></div>
+    </div>
+    <div class="field"><label>Observação</label><input id="tr-obs" placeholder="Ex.: repasse da InfinitePay"></div>
+    <div class="is" style="margin-bottom:6px">Transferência não é entrada nem despesa: só move o dinheiro entre as contas.</div>
+    <div class="mact"><button class="btn-go" onclick="CP.fn.salvarTransf()">Salvar transferência</button></div>`);
+};
+fn.salvarTransf = async () => {
+  const o = { conta_origem_id: $('tr-de').value, conta_destino_id: $('tr-para').value, valor: r2(num($('tr-valor').value)), data: $('tr-data').value || hoje(), obs: $('tr-obs').value.trim() || null };
+  if (!o.conta_origem_id || !o.conta_destino_id) return toast('Escolha as duas contas', true);
+  if (o.conta_origem_id === o.conta_destino_id) return toast('As contas precisam ser diferentes', true);
+  if (!(o.valor > 0)) return toast('Informe o valor', true);
+  await q(sb.from('transferencias').insert(o));
+  lembrar('cp-transf-de', o.conta_origem_id); lembrar('cp-transf-para', o.conta_destino_id);
+  fecharModal(); toast('Transferência salva'); contas();
+};
+fn.apagarTransf = async id => {
+  if (!confirm('Excluir esta transferência?')) return;
+  await q(sb.from('transferencias').delete().eq('id', id));
+  toast('Transferência excluída'); contas();
+};
+
+fn.conferir = () => {
+  abrirModal(`<h3>Conferir saldo<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="info">Escolha a conta e digite o saldo que aparece agora no extrato do banco ou no app da InfinitePay. Se não bater, o sistema mostra a diferença e você registra o motivo.</div>
+    <div class="field"><label>Conta</label>${selConta('cf-conta', '')}</div>
+    <div class="field"><label>Saldo no extrato hoje (R$)</label><input id="cf-real" inputmode="decimal" oninput="CP.fn.difConf()"></div>
+    <div id="cf-dif"></div>`);
+  $('cf-conta').onchange = fn.difConf;
+};
+fn.difConf = () => {
+  const c = CT.contas.find(x => x.id === $('cf-conta').value);
+  const real = $('cf-real').value.trim();
+  if (!c || !real) return ($('cf-dif').innerHTML = '');
+  const dif = r2(num(real) - Number(c.saldo));
+  $('cf-dif').innerHTML = Math.abs(dif) < 0.01
+    ? `<div class="info" style="background:var(--c2bg);color:var(--c2)"><b>Bateu!</b> O sistema também mostra ${brl(c.saldo)}.</div>`
+    : `<div class="warn">O sistema mostra ${brl(c.saldo)}. Diferença de <b>${dif > 0 ? '+' : '−'} ${brl(Math.abs(dif))}</b>.<br>Antes de ajustar, confira se falta lançar alguma venda, despesa, tarifa ou transferência.</div>
+       <div class="field"><label>Motivo do ajuste</label><input id="cf-motivo" placeholder="Ex.: tarifa bancária, rendimento"></div>
+       <button class="btn-go" onclick="CP.fn.ajustar(${dif})">Ajustar o saldo em ${dif > 0 ? '+' : '−'} ${brl(Math.abs(dif))}</button>`;
+};
+fn.ajustar = async dif => {
+  const motivo = $('cf-motivo').value.trim();
+  if (!motivo) return toast('Informe o motivo do ajuste', true);
+  await q(sb.from('ajustes_saldo').insert({ conta_id: $('cf-conta').value, valor: dif, motivo, data: hoje() }));
+  fecharModal(); toast('Saldo ajustado'); contas();
 };

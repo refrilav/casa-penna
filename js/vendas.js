@@ -1,6 +1,6 @@
-import { sb, CANAIS } from './config.js?v=5';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=5';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos } from './state.js?v=5';
+import { sb, CANAIS } from './config.js?v=6';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=6';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta, contaNome } from './state.js?v=6';
 
 const vd = (CP.vd = {});
 const F = { mes: hoje().slice(0, 7), filtro: 'mes', busca: '' };
@@ -96,7 +96,10 @@ vd.abrir = async id => {
     <div class="card" style="margin:0 0 10px">
       <div class="card-title">Pagamentos <span class="right">${Number(v.saldo) > 0.009 ? `falta <b style="color:var(--c4)">${brl(v.saldo)}</b>` : ''}</span></div>
       ${pags.length ? pags.map(p => `<div class="item"><div class="im"><div class="in">${esc(p.forma_nome)}${p.parcelas > 1 ? ` ${p.parcelas}x` : ''}</div>
-        <div class="is">${dataBR(p.data)}${Number(p.taxa_valor) > 0 ? ` · taxa ${brl(p.taxa_valor)} · recebe ${brl(p.valor_liquido)}` : ''}</div></div>
+        <div class="is">${dataBR(p.data)}${Number(p.taxa_valor) > 0 ? ` · taxa ${brl(p.taxa_valor)} · recebe ${brl(p.valor_liquido)}` : ''}</div>
+        ${p.forma_tipo === 'credito_loja' ? '' : isAdmin()
+          ? `<select class="inp" style="margin-top:6px;padding:7px 10px;font-size:14px" onchange="CP.vd.trocarConta('${p.id}','${v.id}',this.value)"><option value="">⚠ Sem conta: escolha onde entrou</option>${S.contas.map(c => `<option value="${c.id}" ${p.conta_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>`
+          : `<div class="is">${p.conta_id ? 'Entrou em ' + esc(contaNome(p.conta_id)) : 'Sem conta'}</div>`}</div>
         <div class="iv">${brl(p.valor)}</div>
         ${isAdmin() ? `<button class="delbtn" onclick="CP.vd.apagarPag('${p.id}','${v.id}')"><i class="ti ti-trash"></i></button>` : ''}</div>`).join('') : '<div class="empty" style="padding:8px">Nenhum pagamento ainda.</div>'}
       ${!v.cancelada && Number(v.saldo) > 0.009 ? `<button class="btn-sec" style="margin-top:8px" onclick="CP.vd.novoPag('${v.id}',${v.saldo})"><i class="ti ti-cash"></i> Registrar pagamento</button>` : ''}
@@ -114,6 +117,11 @@ vd.abrir = async id => {
       <button class="btn-danger" onclick="CP.vd.excluir('${v.id}',${v.numero})">Excluir venda</button></div>` : ''}`);
 };
 
+vd.trocarConta = async (pagId, vendaId, contaId) => {
+  if (!contaId) return;
+  await q(sb.from('pagamentos').update({ conta_id: contaId }).eq('id', pagId));
+  toast('Conta do pagamento atualizada');
+};
 vd.novoPag = (vendaId, saldo) => {
   const formas = S.formas.filter(f => f.ativo && f.tipo !== 'credito_loja');
   abrirModal(`<h3>Registrar pagamento<button class="iconbtn x" onclick="CP.vd.abrir('${vendaId}')"><i class="ti ti-arrow-left"></i></button></h3>
@@ -123,18 +131,23 @@ vd.novoPag = (vendaId, saldo) => {
       <div class="field" id="np-parc-wrap"></div>
     </div>
     <div class="field"><label>Data</label><input id="np-data" type="date" value="${hoje()}"></div>
+    <div class="field"><label>Recebido em</label><select id="np-conta"><option value="">Escolha a conta…</option>${S.contas.filter(c => c.ativo).map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></div>
     <div class="mact"><button class="btn-go" onclick="CP.vd.npSalvar('${vendaId}',${saldo})">Salvar pagamento</button></div>`);
   vd.npParc();
 };
 vd.npParc = () => {
   const f = S.formas.find(x => x.id === $('np-forma').value);
+  if ($('np-conta')) $('np-conta').value = contaSugerida(f.id);
   $('np-parc-wrap').innerHTML = f.max_parcelas > 1 ? `<label>Parcelas</label><select id="np-parc">${Array.from({ length: f.max_parcelas }, (_, i) => i + 1).map(n => `<option value="${n}">${n}x (taxa ${inputNum(taxaDe(f.id, n))}%)</option>`).join('')}</select>` : '';
 };
 vd.npSalvar = async (vendaId, saldo) => {
   const valor = r2(num($('np-valor').value));
   if (valor <= 0) return toast('Informe o valor', true);
   if (valor > saldo + 0.009) return toast(`O saldo da venda é ${brl(saldo)}`, true);
-  await q(sb.from('pagamentos').insert({ venda_id: vendaId, forma_id: $('np-forma').value, parcelas: Number($('np-parc')?.value || 1), valor, data: $('np-data').value }));
+  const conta = $('np-conta').value;
+  if (!conta) return toast('Escolha em qual conta entrou', true);
+  await q(sb.from('pagamentos').insert({ venda_id: vendaId, forma_id: $('np-forma').value, parcelas: Number($('np-parc')?.value || 1), valor, data: $('np-data').value, conta_id: conta }));
+  lembrarConta($('np-forma').value, conta);
   toast('Pagamento registrado');
   await vd.abrir(vendaId);
   if (S.tela === 'vendas') telaVendas();

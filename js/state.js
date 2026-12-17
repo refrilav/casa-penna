@@ -1,5 +1,5 @@
-import { sb } from './config.js?v=5';
-import { q } from './ui.js?v=5';
+import { sb } from './config.js?v=6';
+import { q } from './ui.js?v=6';
 
 // estado global do app
 export const S = {
@@ -13,6 +13,7 @@ export const S = {
   grupos: [],          // v_grupos (com trajes e faixa)
   clientes: [],
   categorias: [],      // categorias do financeiro (só administradoras)
+  contas: [],          // contas onde o dinheiro entra e sai
   tela: 'inicio',
 };
 
@@ -22,7 +23,7 @@ export const isAdmin = () => S.membro?.papel === 'admin';
 export const CP = (window.CP = window.CP || {});
 
 export async function carregarCadastros() {
-  const [prod, formas, taxas, acoes, emb, grupos, clientes] = await Promise.all([
+  const [prod, formas, taxas, acoes, emb, grupos, clientes, contas] = await Promise.all([
     q(sb.from('produtos').select('*').order('tipo').order('nome').range(0, 9999)),
     q(sb.from('formas_pagamento').select('*').order('ordem').range(0, 999)),
     q(sb.from('forma_taxas').select('*').range(0, 9999)),
@@ -30,6 +31,7 @@ export async function carregarCadastros() {
     q(sb.from('v_embaixadoras').select('*').order('nome').range(0, 999)),
     q(sb.from('v_grupos').select('*').order('nome').range(0, 999)),
     q(sb.from('clientes').select('*').order('nome').range(0, 9999)),
+    q(sb.from('contas').select('*').order('ordem').range(0, 99)),
   ]);
   if (isAdmin()) {
     const custos = await q(sb.from('produto_custos').select('*').range(0, 9999));
@@ -44,6 +46,7 @@ export async function carregarCadastros() {
   S.embaixadoras = emb;
   S.grupos = grupos;
   S.clientes = clientes;
+  S.contas = contas;
 }
 
 export async function recarregarEmbGrupos() {
@@ -56,3 +59,15 @@ export async function recarregarEmbGrupos() {
 }
 
 export const taxaDe = (formaId, parcelas) => S.taxas[`${formaId}|${parcelas}`] ?? 0;
+
+// conta sugerida para uma forma de pagamento: a padrão da forma ou a última usada neste aparelho
+export function contaSugerida(formaId) {
+  const f = S.formas.find(x => x.id === formaId);
+  if (f?.conta_padrao_id) return f.conta_padrao_id;
+  try { const c = localStorage.getItem('cp-conta-' + formaId); if (c && S.contas.some(x => x.id === c && x.ativo)) return c; } catch (e) {}
+  return '';
+}
+export function lembrarConta(formaId, contaId) {
+  try { if (formaId && contaId) localStorage.setItem('cp-conta-' + formaId, contaId); } catch (e) {}
+}
+export const contaNome = id => S.contas.find(c => c.id === id)?.nome || '';
