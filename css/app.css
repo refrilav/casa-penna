@@ -147,3 +147,6 @@ button,input,select,textarea{font-family:'DM Sans',sans-serif;color:var(--text)}
 table.tx{width:100%;border-collapse:collapse;font-size:14px}
 table.tx td{padding:6px 4px;border-bottom:1px solid var(--border)}
 table.tx input{background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:8px;width:90px;font-size:15px;text-align:right}
+
+.iconbtn.on{background:var(--c1bg);color:var(--c1);border-color:var(--c1)}
+.nav button{min-width:56px;padding:6px 6px}

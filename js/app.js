@@ -6,8 +6,9 @@ import { telaNova } from './nova.js';
 import { telaVendas } from './vendas.js';
 import { telaCadastros } from './cadastros.js';
 import { telaFinanceiro } from './financeiro.js';
+import { telaMarketing } from './marketing.js';
 
-const TELAS = { inicio: telaInicio, nova: telaNova, vendas: telaVendas, financeiro: telaFinanceiro, cadastros: telaCadastros };
+const TELAS = { inicio: telaInicio, nova: telaNova, vendas: telaVendas, financeiro: telaFinanceiro, marketing: telaMarketing, cadastros: telaCadastros };
 
 /* ============ navegação ============ */
 export function ir(tela, ...args) {
@@ -19,13 +20,14 @@ export function ir(tela, ...args) {
 CP.ir = ir;
 
 function desenharNav() {
+  $('hdr-cad') && $('hdr-cad').classList.toggle('on', S.tela === 'cadastros');
   const b = (t, i, l, extra = '') =>
     `<button class="${extra}${S.tela === t ? ' on' : ''}" onclick="CP.ir('${t}')"><i class="ti ti-${i}"></i>${l}</button>`;
   $('nav').innerHTML = `<div class="nav-in">
     ${b('inicio', 'home', 'Início')}
     ${b('vendas', 'receipt', 'Vendas')}
     ${b('nova', 'plus', 'Nova venda', 'nav-new')}
-    ${isAdmin() ? b('financeiro', 'wallet', 'Financeiro') + b('cadastros', 'settings', 'Cadastros') : `<button onclick="CP.sair()"><i class="ti ti-logout"></i>Sair</button>`}
+    ${isAdmin() ? b('financeiro', 'wallet', 'Financeiro') + b('marketing', 'speakerphone', 'Marketing') : `<button onclick="CP.sair()"><i class="ti ti-logout"></i>Sair</button>`}
   </div>`;
   $('nav').style.display = 'flex';
 }
@@ -91,6 +93,7 @@ async function iniciar() {
   }
   S.membro = m;
   $('hdr').style.display = 'flex';
+  $('hdr-cad').style.display = m.papel === 'admin' ? 'flex' : 'none';
   $('hdr-sub').textContent = `${m.nome} · ${m.papel === 'admin' ? 'administradora' : 'vendedora'}`;
   $('view').innerHTML = '<div class="loading">Carregando…</div>';
   try {
