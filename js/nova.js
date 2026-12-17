@@ -1,6 +1,6 @@
-import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO, EMBALAGEM_PADRAO } from './config.js';
-import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos } from './state.js';
+import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO, EMBALAGEM_PADRAO } from './config.js?v=5';
+import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js?v=5';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos } from './state.js?v=5';
 
 let NV;
 const nv = (CP.nv = {});
@@ -9,7 +9,7 @@ function nova() {
   NV = {
     data: hoje(),
     cliente: null, novoCliente: null, busca: '',
-    tipoFiltro: 'vestido',
+    buscaProd: '',
     itens: [],                 // {key, produto_id, tipo, descricao, colecao, qtd, preco, preco_tabela, brinde}
     acaoId: '', modoDesc: 'pct', descPct: 0, descValor: 0, embaixadoraId: '', grupoId: '', pctAutoGrupo: true,
     canal: 'atelie', freteCobrado: 0, freteCusto: 0, embalagem: 0,
@@ -70,6 +70,7 @@ function render() {
       </div>
     </div>
     <div class="savebar">
+      <div class="row" id="nv-desc-bar" style="padding-bottom:4px"></div>
       <div class="row"><span class="muted">Total da venda</span><b id="nv-total" style="font-size:20px">${brl(total())}</b></div>
       <div id="nv-falta"></div>
       <button class="btn-go" id="nv-salvar" onclick="CP.nv.salvar()">Salvar venda</button>
@@ -113,24 +114,42 @@ function resultadosCliente() {
 }
 
 function blocoPecas() {
-  const prods = S.produtos.filter(p => p.ativo && p.tipo === NV.tipoFiltro);
-  const grade = !S.produtos.length
-    ? `<div class="warn">Nenhum produto cadastrado ainda. ${isAdmin() ? 'Cadastre em <b>Cadastros → Produtos</b>.' : 'Peça para uma administradora cadastrar.'}</div>`
-    : prods.length
-      ? `<div class="pgrid">${prods.map(p => `<button class="pbtn" onclick="CP.nv.add('${p.id}')"><div class="pn">${esc(p.nome)}</div>${p.colecao ? `<div class="pc">${esc(p.colecao)}</div>` : ''}<div class="pp">${brl(p.preco)}</div></button>`).join('')}</div>`
-      : `<div class="empty">Nenhum produto ativo desse tipo.</div>`;
   const carrinho = NV.itens.length ? NV.itens.map(i => `<div class="item">
       <div class="im"><div class="in">${esc(i.descricao)}</div>
         <div class="is">${i.brinde ? '<span class="badge bp">brinde</span> ' : ''}${brl(i.brinde ? 0 : i.preco)}${i.qtd > 1 ? ' cada' : ''}
           · <button class="btn-link" style="padding:0;font-size:12px" onclick="CP.nv.brinde('${i.key}')">${i.brinde ? 'tirar brinde' : 'marcar como brinde'}</button></div></div>
       <div class="qty"><button onclick="CP.nv.qtd('${i.key}',-1)">−</button><span>${i.qtd}</span><button onclick="CP.nv.qtd('${i.key}',1)">+</button></div>
     </div>`).join('') + `<div class="row" style="margin-top:6px"><span class="muted">Subtotal</span><b>${brl(subtotal())}</b></div>`
-    : `<div class="empty" style="padding:12px">Toque nos produtos para adicionar.</div>`;
+    : `<div class="empty" style="padding:12px">Busque o produto acima para adicionar.</div>`;
   return `<div class="card"><div class="card-title"><span class="step">2</span> Peças</div>
-    <div class="chips">${TIPOS_PRODUTO.map(([v, l]) => `<button class="chip sm ${NV.tipoFiltro === v ? 'on' : ''}" onclick="CP.nv.set('tipoFiltro','${v}',true)">${l}</button>`).join('')}</div>
-    ${grade}
-    <button class="btn-link" onclick="CP.nv.itemAvulso()">+ Item avulso (ajuste, peça sem cadastro)</button>
+    ${!S.produtos.length ? `<div class="warn">Nenhum produto cadastrado ainda. ${isAdmin() ? 'Use "+ Cadastrar novo produto" aqui embaixo.' : 'Peça para uma administradora cadastrar.'}</div>` : ''}
+    <input class="inp" id="nv-prod" placeholder="Buscar produto: nome, tipo ou coleção" autocomplete="off" value="${esc(NV.buscaProd || '')}"
+      oninput="CP.nv.buscaProd(this.value)" onfocus="CP.nv.buscaProd(this.value)">
+    <div id="nv-prod-res"></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:4px">
+      ${isAdmin() ? '<button class="btn-link" onclick="CP.nv.novoProduto()">+ Cadastrar novo produto</button>' : ''}
+      <button class="btn-link" onclick="CP.nv.itemAvulso()">+ Item avulso</button>
+    </div>
     <div style="margin-top:8px">${carrinho}</div></div>`;
+}
+
+const ordemTipo = t => TIPOS_PRODUTO.findIndex(x => x[0] === t);
+const nomeTipo = t => (TIPOS_PRODUTO.find(x => x[0] === t) || [t, t])[1];
+function resultadosProduto() {
+  const b = semAcento(NV.buscaProd || '').trim();
+  const palavras = b.split(/\s+/).filter(Boolean);
+  const ativos = S.produtos.filter(p => p.ativo);
+  if (!ativos.length) return '';
+  const achados = ativos
+    .filter(p => { const txt = semAcento(`${p.nome} ${nomeTipo(p.tipo)} ${p.colecao || ''}`); return palavras.every(w => txt.includes(w)); })
+    .sort((a, c) => ordemTipo(a.tipo) - ordemTipo(c.tipo) || a.nome.localeCompare(c.nome));
+  const mostra = achados.slice(0, 12);
+  const linhas = mostra.map(p => `<div class="item click" onclick="CP.nv.add('${p.id}')">
+      <div class="im"><div class="in" style="white-space:normal">${esc(p.nome)}</div><div class="is">${nomeTipo(p.tipo)}${p.colecao ? ' · ' + esc(p.colecao) : ''}</div></div>
+      <div class="iv" style="color:var(--c1)">${brl(p.preco)}</div><i class="ti ti-plus" style="color:var(--c1);font-size:18px"></i></div>`).join('');
+  const resto = achados.length > mostra.length ? `<div class="is" style="padding:6px 0">Mais ${achados.length - mostra.length} produto(s): continue digitando para filtrar.</div>` : '';
+  const vazio = !achados.length ? `<div class="empty" style="padding:10px">Nenhum produto com "${esc(NV.buscaProd)}".${isAdmin() ? ` <button class="btn-link" onclick="CP.nv.novoProduto()">Cadastrar agora</button>` : ''}</div>` : '';
+  return `<div style="border:1px solid var(--border2);border-radius:12px;padding:0 12px;margin-top:6px;max-height:330px;overflow-y:auto">${linhas}${resto}${vazio}</div>`;
 }
 
 function blocoDesconto() {
@@ -162,8 +181,8 @@ function blocoDesconto() {
       </div>
       <div class="r2">
         <div class="field"><label>${NV.modoDesc === 'pct' ? 'Desconto (%)' : 'Desconto (R$)'}</label>
-          <input inputmode="decimal" value="${inputNum(NV.modoDesc === 'pct' ? NV.descPct : NV.descValor)}" oninput="CP.nv.desc(this.value)"></div>
-        <div class="field"><label>Desconto aplicado</label><input id="nv-desc-val" disabled value="${brl(desconto())}"></div>
+          <input inputmode="decimal" value="${inputNum(NV.modoDesc === 'pct' ? NV.descPct : NV.descValor)}" oninput="CP.nv.desc(this.value)" onkeyup="CP.nv.desc(this.value)" onchange="CP.nv.desc(this.value)"></div>
+        <div class="field"><label>Desconto aplicado</label><div class="inp" id="nv-desc-val" style="background:var(--c1bg);color:var(--c1);font-weight:600;border-color:var(--c1light)">${brl(desconto())}</div></div>
       </div>`;
   }
   return `<div class="card"><div class="card-title"><span class="step">3</span> Desconto</div>
@@ -221,7 +240,9 @@ function resumo() {
     if (el && document.activeElement !== el) el.value = inputNum(tot);
   }
   $('nv-total') && ($('nv-total').textContent = brl(tot));
-  $('nv-desc-val') && ($('nv-desc-val').value = brl(desconto()));
+  $('nv-desc-val') && ($('nv-desc-val').textContent = brl(desconto()));
+  const db = $('nv-desc-bar'); const dv = desconto();
+  if (db) db.innerHTML = dv > 0 ? `<span class="muted">Desconto aplicado</span><span style="color:var(--c1)">− ${brl(dv)}</span>` : '';
   NV.pag.forEach((p, idx) => {
     const el = $(`pg-liq-${idx}`); const f = forma(p.formaId);
     if (!el || !f) return;
@@ -242,6 +263,7 @@ nv.set = (campo, v, redesenhar = false) => {
   if (campo === 'grupoId') NV.pctAutoGrupo = true;
   redesenhar ? render() : resumo();
 };
+nv.buscaProd = v => { NV.buscaProd = v; $('nv-prod-res').innerHTML = resultadosProduto(); };
 nv.buscar = v => { NV.busca = v; $('nv-res').innerHTML = resultadosCliente(); };
 nv.escolherCliente = id => { NV.cliente = S.clientes.find(c => c.id === id); NV.novoCliente = null; render(); };
 nv.trocarCliente = () => { NV.cliente = null; NV.novoCliente = null; NV.busca = ''; render(); };
@@ -260,7 +282,9 @@ nv.add = id => {
   const ex = NV.itens.find(i => i.produto_id === id && !i.brinde);
   if (ex) ex.qtd++;
   else NV.itens.push({ key: 'k' + (++seq), produto_id: p.id, tipo: p.tipo, descricao: p.nome, colecao: p.colecao, qtd: 1, preco: Number(p.preco), brinde: false });
+  NV.buscaProd = '';
   render();
+  toast(`${p.nome} adicionado`);
 };
 nv.qtd = (key, d) => {
   const i = NV.itens.find(x => x.key === key);
@@ -269,6 +293,34 @@ nv.qtd = (key, d) => {
   render();
 };
 nv.brinde = key => { const i = NV.itens.find(x => x.key === key); i.brinde = !i.brinde; render(); };
+nv.novoProduto = () => {
+  const cols = [...new Set(S.produtos.map(p => p.colecao).filter(Boolean))];
+  abrirModal(`<h3>Novo produto<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
+    <div class="field"><label>Tipo</label><select id="np-tipo">${TIPOS_PRODUTO.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+    <div class="field"><label>Nome / modelo</label><input id="np-nome" value="${esc(NV.buscaProd || '')}"></div>
+    <div class="field"><label>Coleção</label><input id="np-col" list="np-cols" placeholder="Opcional"><datalist id="np-cols">${cols.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
+    <div class="r2">
+      <div class="field"><label>Preço de venda (R$)</label><input id="np-preco" inputmode="decimal"></div>
+      <div class="field"><label>Custo (R$)</label><input id="np-custo" inputmode="decimal" placeholder="Opcional"></div>
+    </div>
+    <div class="mact"><button class="btn-go" id="np-salvar" onclick="CP.nv.novoProdutoOk()">Salvar e adicionar à venda</button></div>`);
+  setTimeout(() => $('np-nome').focus(), 50);
+};
+nv.novoProdutoOk = async () => {
+  const o = { tipo: $('np-tipo').value, nome: $('np-nome').value.trim(), colecao: $('np-col').value.trim() || null, preco: r2(num($('np-preco').value)), ativo: true };
+  const custo = r2(num($('np-custo').value));
+  if (!o.nome) return toast('Informe o nome', true);
+  if (!(o.preco > 0)) return toast('Informe o preço', true);
+  $('np-salvar').disabled = true;
+  const { data: p, error } = await sb.from('produtos').insert(o).select().single();
+  if (error) { $('np-salvar').disabled = false; return toast(msgErro(error), true); }
+  await sb.from('produto_custos').upsert({ produto_id: p.id, custo });
+  p.custo = custo;
+  S.produtos.push(p);
+  S.produtos.sort((a, c) => ordemTipo(a.tipo) - ordemTipo(c.tipo) || a.nome.localeCompare(c.nome));
+  fecharModal();
+  nv.add(p.id);
+};
 nv.itemAvulso = () => {
   abrirModal(`<h3>Item avulso<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
     <div class="field"><label>Tipo</label><select id="av-tipo">${TIPOS_PRODUTO.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>

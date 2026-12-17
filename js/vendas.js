@@ -1,6 +1,6 @@
-import { sb, CANAIS } from './config.js';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos } from './state.js';
+import { sb, CANAIS } from './config.js?v=5';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=5';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos } from './state.js?v=5';
 
 const vd = (CP.vd = {});
 const F = { mes: hoje().slice(0, 7), filtro: 'mes', busca: '' };

@@ -1,6 +1,6 @@
-import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js';
-import { $, brl, hoje, mesNome, q } from './ui.js';
-import { S, isAdmin } from './state.js';
+import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=5';
+import { $, brl, hoje, mesNome, q } from './ui.js?v=5';
+import { S, isAdmin } from './state.js?v=5';
 
 export async function telaInicio() {
   const h = hoje(), ano = h.slice(0, 4), mes = h.slice(0, 7);
