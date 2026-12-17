@@ -1,6 +1,6 @@
-import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO, EMBALAGEM_PADRAO } from './config.js?v=11';
-import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js?v=11';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta } from './state.js?v=11';
+import { sb, CANAIS, ORIGENS_CLIENTE, TIPOS_PRODUTO } from './config.js?v=12';
+import { $, esc, brl, num, r2, inputNum, hoje, digitos, fone, semAcento, toast, msgErro, sw, abrirModal, fecharModal } from './ui.js?v=12';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta } from './state.js?v=12';
 
 let NV;
 const nv = (CP.nv = {});
@@ -16,7 +16,7 @@ function nova() {
     buscaProd: '',
     itens: [],                 // {key, produto_id, tipo, descricao, colecao, qtd, preco, preco_tabela, brinde}
     acaoId: '', modoDesc: 'pct', descPct: 0, descValor: 0, embaixadoraId: '', grupoId: '', pctAutoGrupo: true,
-    canal: 'atelie', freteCobrado: 0, freteCusto: 0, embalagem: 0,
+    canal: 'atelie', freteCobrado: 0, freteCusto: 0,
     retirado: true, obs: '',
     pag: [novaLinhaPag(S.formas.find(f => f.ativo && f.tipo === 'pix')?.id || S.formas[0]?.id, 0)],
     pagAuto: true, salvando: false,
@@ -200,11 +200,10 @@ function blocoEntrega() {
   const online = NV.canal === 'online';
   return `<div class="card"><div class="card-title"><span class="step">4</span> Onde foi a venda</div>
     <div class="chips">${CANAIS.map(([v, l]) => `<button class="chip sm ${NV.canal === v ? 'on' : ''}" onclick="CP.nv.canal('${v}')">${l}</button>`).join('')}</div>
-    ${online ? `<div class="r3">
+    ${online ? `<div class="r2">
       <div class="field"><label>Frete cobrado</label><input inputmode="decimal" value="${inputNum(NV.freteCobrado)}" oninput="CP.nv.set('freteCobrado',this.value)"></div>
       <div class="field"><label>Frete pago</label><input inputmode="decimal" value="${inputNum(NV.freteCusto)}" oninput="CP.nv.set('freteCusto',this.value)"></div>
-      <div class="field"><label>Embalagem</label><input inputmode="decimal" value="${inputNum(NV.embalagem)}" oninput="CP.nv.set('embalagem',this.value)"></div>
-    </div><div class="hint" style="font-size:11px;color:var(--text3);margin-bottom:8px">Frete cobrado entra no total da cliente. Frete pago e embalagem viram despesa no financeiro.</div>` : ''}
+    </div><div class="hint" style="font-size:11px;color:var(--text3);margin-bottom:8px">Frete cobrado entra no total da cliente. Frete pago vira despesa no financeiro.</div>` : ''}
     <div class="toggle" onclick="CP.nv.set('retirado',${!NV.retirado},true)"><span>${online ? 'Pedido já enviado' : 'Cliente já levou as peças'}</span>${sw(NV.retirado)}</div>
   </div>`;
 }
@@ -357,8 +356,8 @@ nv.desc = v => {
 };
 nv.canal = c => {
   NV.canal = c;
-  if (c === 'online') { if (!num(NV.embalagem)) NV.embalagem = EMBALAGEM_PADRAO; NV.retirado = false; }
-  else { NV.freteCobrado = 0; NV.freteCusto = 0; NV.embalagem = 0; NV.retirado = true; }
+  if (c === 'online') { NV.retirado = false; }
+  else { NV.freteCobrado = 0; NV.freteCusto = 0; NV.retirado = true; }
   render();
 };
 
@@ -419,7 +418,7 @@ nv.salvar = async () => {
     desconto_valor: a && NV.modoDesc === 'valor' ? r2(num(NV.descValor)) : 0,
     frete_cobrado: frete(),
     frete_custo: NV.canal === 'online' ? r2(num(NV.freteCusto)) : 0,
-    embalagem_custo: NV.canal === 'online' ? r2(num(NV.embalagem)) : 0,
+    embalagem_custo: 0,
     retirado: NV.retirado,
     obs: NV.obs.trim(),
     itens: NV.itens.map(i => ({ produto_id: i.produto_id, tipo: i.tipo, descricao: i.brinde ? `${i.descricao} (brinde)` : i.descricao, colecao: i.colecao, qtd: i.qtd, preco_unit: i.brinde ? 0 : i.preco })),

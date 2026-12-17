@@ -1,6 +1,6 @@
-import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=11';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=11';
-import { S, CP, contaNome } from './state.js?v=11';
+import { sb, META_ANO, META_CLIENTES_MES, TICKET_META } from './config.js?v=12';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=12';
+import { S, CP, contaNome } from './state.js?v=12';
 
 const fn = (CP.fn = {});
 const F = { aba: 'resumo', mes: hoje().slice(0, 7), tipo: 'todos', ano: hoje().slice(0, 4) };
@@ -359,7 +359,7 @@ async function relatorios() {
       <div class="row"><span class="muted">Descontos já concedidos (informativo)</span><span class="muted">${brl(descontos)}</span></div>
       <div class="row"><span class="muted">(−) Taxas de cartão</span><span>− ${brl(taxas)}</span></div>
       <div class="row"><span class="muted">(−) Custo das peças vendidas</span><span>− ${brl(custoPecas)}</span></div>
-      <div class="row"><span class="muted">(−) Frete e embalagem</span><span>− ${brl(envio)}</span></div>
+      <div class="row"><span class="muted">(−) Frete</span><span>− ${brl(envio)}</span></div>
       <div class="row tot"><span>Margem de contribuição</span><span>${brl(fatAno - taxas - custoPecas - envio)}</span></div>
       <div class="is" style="margin-top:6px">${fatAno ? `${Math.round((fatAno - taxas - custoPecas - envio) / fatAno * 100)}% das vendas sobram para pagar costureira, custos fixos, marketing, impostos e pró-labore.` : ''}</div>
     </div>

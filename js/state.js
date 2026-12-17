@@ -1,5 +1,5 @@
-import { sb } from './config.js?v=11';
-import { q } from './ui.js?v=11';
+import { sb } from './config.js?v=12';
+import { q } from './ui.js?v=12';
 
 // estado global do app
 export const S = {

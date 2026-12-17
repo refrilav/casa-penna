@@ -25,4 +25,3 @@ export const TIPOS_ACAO = [
 export const TIPOS_GRUPO = [
   ['desfile', 'Grupo de desfile'], ['empresa', 'Empresa'], ['amigas', 'Amigas'], ['familia', 'Família'], ['outro', 'Outro'],
 ];
-export const EMBALAGEM_PADRAO = 7;

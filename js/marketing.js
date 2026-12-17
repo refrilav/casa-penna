@@ -1,6 +1,6 @@
-import { sb, TIPOS_ACAO } from './config.js?v=11';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=11';
-import { S, CP } from './state.js?v=11';
+import { sb, TIPOS_ACAO } from './config.js?v=12';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=12';
+import { S, CP } from './state.js?v=12';
 
 const mk = (CP.mk = {});
 const MK = { aba: 'acoes', mes: hoje().slice(0, 7), acaoId: null, acaoAba: 'geral', canal: '' };

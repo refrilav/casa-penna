@@ -1,6 +1,6 @@
-import { sb, CANAIS } from './config.js?v=11';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=11';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta, contaNome } from './state.js?v=11';
+import { sb, CANAIS } from './config.js?v=12';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=12';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta, contaNome } from './state.js?v=12';
 
 const vd = (CP.vd = {});
 const F = { mes: hoje().slice(0, 7), filtro: 'mes', busca: '' };
@@ -109,7 +109,7 @@ vd.abrir = async id => {
       <div class="card-title">Resultado da venda</div>
       <div class="row"><span class="muted">Recebido líquido (após taxas)</span><span>${brl(liquido)}</span></div>
       <div class="row"><span class="muted">Custo das peças</span><span>− ${brl(mg.custo_pecas)}</span></div>
-      ${Number(mg.custo_envio) > 0 ? `<div class="row"><span class="muted">Frete e embalagem</span><span>− ${brl(mg.custo_envio)}</span></div>` : ''}
+      ${Number(mg.custo_envio) > 0 ? `<div class="row"><span class="muted">Frete pago</span><span>− ${brl(mg.custo_envio)}</span></div>` : ''}
       <div class="row tot" style="font-size:16px"><span>Margem antes de impostos</span><span>${brl(liquido - custo)}</span></div>
     </div>` : ''}
     ${!v.cancelada ? `<div class="card" style="margin:0 0 10px"><div class="toggle" onclick="CP.vd.retirado('${v.id}',${!v.retirado})"><span>${v.canal === 'online' ? 'Pedido enviado' : 'Cliente já levou as peças'}</span>${sw(v.retirado)}</div></div>` : ''}
