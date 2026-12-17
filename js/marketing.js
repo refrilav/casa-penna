@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=19';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=19';
-import { S, CP } from './state.js?v=19';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=19';
+import { sb, TIPOS_ACAO } from './config.js?v=20';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=20';
+import { S, CP } from './state.js?v=20';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=20';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -410,9 +410,8 @@ function equilibrioPilares(ps, titulo = 'Pilares no mês') {
     <div class="mk-pilares-tit">${titulo} <button class="btn-link" onclick="CP.mk.gerenciarPilares()">editar pilares</button></div>
     <div class="mk-pilares-barra">${partes.map(o => `<div style="flex:${o.n};background:${o.x.cor}" title="${esc(o.x.nome)}: ${o.n} (${Math.round(o.n / tot * 100)}%)" onclick="CP.mk.fPilar('${o.x.id}')"></div>`).join('')}</div>
     <div class="mk-pilares-leg">${partes.map(o => {
-      const pct = Math.round(o.n / tot * 100), meta = Number(o.x.meta_pct);
-      const dif = o.x.meta_pct != null ? pct - meta : null;
-      return `<span><i style="background:${o.x.cor}"></i>${esc(o.x.nome)} <b>${pct}%</b>${dif != null ? `<small class="${Math.abs(dif) >= 10 ? (dif > 0 ? 'acima' : 'abaixo') : ''}">meta ${meta}%</small>` : ''}</span>`;
+      const pct = Math.round(o.n / tot * 100);
+      return `<span><i style="background:${o.x.cor}"></i>${esc(o.x.nome)} <b>${pct}%</b></span>`;
     }).join('')}</div>
   </div>`;
 }
@@ -434,12 +433,13 @@ function ideias() {
     </div>
     ${barraFiltros({ semPilar: true })}
     <div class="mk-sec">${equilibrioPilares(prox30, 'Pilares nos próximos 30 dias')}</div>
-    <div class="is mk-sec" style="margin-bottom:8px">Aqui ficam as ideias: posts sem data ou ainda em "ideia". Arraste entre as colunas para mudar o pilar. Clique no nome ou na descrição de um pilar para editar ali mesmo.</div>
+    <div class="is mk-sec" style="margin-bottom:8px">Escreva a ideia no campo de cima (ou no "+ Nova ideia" da coluna do pilar) e aperte Enter. Aparecem aqui os posts sem data ou ainda em "ideia". Arraste entre colunas para mudar o pilar; clique no nome ou na descrição de um pilar para editar.</div>
     <div class="mk-kanban mk-ideias" style="--cols:${colunas.length}">${colunas.map(c => {
       const l = ps.filter(p => c.id ? p.pilar_id === c.id : !pilar(p.pilar_id));
       if (!c.id) return `<div class="mk-col" style="--st:${c.cor}" ${alvo('pilar_id', '')}>
         <div class="mk-col-cab"><i></i><b>${esc(c.nome)}</b><span>${l.length}</span></div>
         <div class="is" style="margin:-2px 0 4px">${esc(c.desc)}</div>
+        <input class="inp mk-ideia" placeholder="+ Nova ideia (Enter)" onkeydown="if(event.key==='Enter')CP.mk.ideiaPilar(this,'')">
         ${l.map(p => cartao(p, 'k')).join('') || '<div class="mk-vazio">Nenhuma ideia</div>'}
       </div>`;
       const i = colunas.indexOf(c), n = colunas.length - 1;
@@ -454,11 +454,25 @@ function ideias() {
             <button onclick="CP.mk.pilar('${c.id}',true)" title="Cor, meta e excluir"><i class="ti ti-dots"></i></button>
           </div></div>
         ${ed('descricao', c.desc, 'is mk-pl-desc', 'Do que fala este pilar…')}
-        ${pilar(c.id).meta_pct != null ? `<div class="mk-pl-meta">meta ${inputNum(pilar(c.id).meta_pct)}% dos posts</div>` : ''}
+        <input class="inp mk-ideia" placeholder="+ Nova ideia (Enter)" onkeydown="if(event.key==='Enter')CP.mk.ideiaPilar(this,'${c.id}')">
         ${l.map(p => cartao(p, 'k')).join('') || '<div class="mk-vazio">Nenhuma ideia</div>'}
       </div>`;
     }).join('')}<button class="mk-col mk-col-novo" onclick="CP.mk.pilar(null,true)"><i class="ti ti-plus"></i> Novo pilar</button></div>`;
 }
+// ideia criada dentro da coluna: já entra com aquele pilar (ação e canal vêm dos campos do topo)
+mk.ideiaPilar = async (el, pilarId) => {
+  const titulo = el.value.trim();
+  if (!titulo) return;
+  const o = { titulo, acao_id: $('mk-cap-acao')?.value || acoesMkt()[0]?.id, pilar_id: pilarId || null, canal: $('mk-cap-canal')?.value || 'feed', status: 'ideia', data: null };
+  if (!o.acao_id) return toast('Cadastre uma ação primeiro', true);
+  const sel = { a: o.acao_id, p: $('mk-cap-pilar')?.value || '', c: o.canal };
+  el.disabled = true;
+  D.posts.push(await q(sb.from('posts').insert(o).select().single()));
+  ideias();
+  $('mk-cap-acao').value = sel.a; $('mk-cap-pilar').value = sel.p; $('mk-cap-canal').value = sel.c;
+  [...document.querySelectorAll('.mk-ideias .mk-col')].find(c => c.getAttribute('ondrop')?.includes(`'${pilarId}'`))?.querySelector('.mk-ideia')?.focus();
+  toast('Ideia guardada');
+};
 mk.capturar = async () => {
   const t = $('mk-cap-txt').value.trim();
   if (!t) return;
@@ -503,10 +517,10 @@ mk.moverPilar = async (id, d) => {
 
 mk.gerenciarPilares = () => {
   abrirModal(`<h3>Pilares de conteúdo<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
-    <div class="info">Os grandes temas que a Casa Penna fala. Cada post recebe um pilar, e o calendário mostra se o mês está equilibrado. A meta é a fatia ideal de cada pilar (a soma não precisa dar 100).</div>
+    <div class="info">Os grandes temas que a Casa Penna fala. Cada post recebe um pilar, e o calendário mostra se o mês está equilibrado. </div>
     <div id="pl-lista">${D.pilares.map(x => `<div class="item click" onclick="CP.mk.pilar('${x.id}')"><span class="mk-pt" style="--cor:${x.cor};width:14px;height:14px"></span>
       <div class="im"><div class="in">${esc(x.nome)}${x.ativo ? '' : ' <span class="badge bgr">inativo</span>'}</div><div class="is">${esc(x.descricao || '')}</div></div>
-      <div class="iv">${x.meta_pct != null ? inputNum(x.meta_pct) + '%' : ''}</div></div>`).join('') || '<div class="empty">Nenhum pilar.</div>'}</div>
+</div>`).join('') || '<div class="empty">Nenhum pilar.</div>'}</div>
     <div class="mact"><button class="btn-sec" onclick="CP.mk.pilar()"><i class="ti ti-plus"></i> Novo pilar</button></div>`);
 };
 let plDaColuna = false;
@@ -518,14 +532,13 @@ mk.pilar = (id, daColuna = false) => {
     <div class="field"><label>Nome</label><input id="pl-nome" value="${esc(x.nome)}"></div>
     <div class="field"><label>Cor</label><div class="mk-cores" id="ea-cor">${PALETA.map(c => `<button class="${x.cor === c ? 'on' : ''}" style="background:${c}" data-v="${c}" onclick="CP.mk.escolherCor(this)"></button>`).join('')}</div></div>
     <div class="field"><label>Do que fala</label><input id="pl-desc" value="${esc(x.descricao)}"></div>
-    <div class="field"><label>Meta (% dos posts)</label><input id="pl-meta" inputmode="decimal" value="${inputNum(x.meta_pct)}" placeholder="Opcional"></div>
     <div class="toggle" onclick="CP.mk.tg('pl-ativo')"><span>Ativo</span><span id="pl-ativo" data-on="${x.ativo ? 1 : 0}">${sw(x.ativo)}</span></div>
     <div class="mact"><button class="btn-go" onclick="CP.mk.salvarPilar('${id || ''}')">Salvar</button>
     ${id ? `<button class="btn-danger" onclick="CP.mk.apagarPilar('${id}')">Excluir pilar</button>` : ''}</div>`);
 };
 mk.salvarPilar = async id => {
   const o = { nome: $('pl-nome').value.trim(), cor: document.querySelector('#ea-cor button.on')?.dataset.v || '#8a6d3b', descricao: $('pl-desc').value.trim() || null,
-    meta_pct: $('pl-meta').value.trim() ? Math.min(100, r2(num($('pl-meta').value))) : null, ativo: $('pl-ativo').dataset.on === '1' };
+    ativo: $('pl-ativo').dataset.on === '1' };
   if (!o.nome) return toast('Informe o nome', true);
   if (id) { await q(sb.from('pilares').update(o).eq('id', id)); Object.assign(pilar(id), o); }
   else D.pilares.push(await q(sb.from('pilares').insert({ ...o, ordem: Math.max(0, ...D.pilares.map(x => x.ordem || 0)) + 1 }).select().single()));
