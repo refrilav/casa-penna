@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=22';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=22';
-import { S, CP } from './state.js?v=22';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=22';
+import { sb, TIPOS_ACAO } from './config.js?v=23';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=23';
+import { S, CP } from './state.js?v=23';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=23';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -15,7 +15,7 @@ const MK = {
   fAcoes: [], fCanal: '', fStatus: '', fPilar: '',
   acoesVista: ls('cp-acoes-vista', 'cartoes'), ano: null, mostrarConcluidas: false,
   cmpOrdem: 'inicio', cmpDesc: false,
-  refAcao: '', refCat: '', resPeriodo: '90', resOrdem: 'eng', resDesc: true, gradeReels: true, previa: false,
+  refAcao: '', refCat: '', refUsadas: false, resPeriodo: '90', resOrdem: 'eng', resDesc: true, gradeReels: true, previa: false,
   postAberto: null,          // id do post no painel lateral ('novo' para um post novo)
   novoPost: null,            // dados iniciais do post novo
 };
@@ -639,11 +639,16 @@ mk.trocarDatas = async (e, alvoId) => {
 
 /* ============ mural de referências ============ */
 const refCat = id => D.refCats.find(c => c.id === id);
+// referência que já virou ideia sai do mural (volta se a ideia for excluída)
+const ideiaDaRef = id => D.posts.find(p => p.referencia_id === id);
 function mural() {
   const fa = MK.refAcao, fc = MK.refCat;
-  const l = D.refs.filter(r => (!fa || (fa === '-' ? !r.acao_id : r.acao_id === fa)) && (!fc || (fc === '-' ? !refCat(r.categoria_id) : r.categoria_id === fc)));
-  const usadas = acoesMkt().filter(a => D.refs.some(r => r.acao_id === a.id));
-  const semCat = D.refs.filter(r => !refCat(r.categoria_id)).length;
+  const nUsadas = D.refs.filter(r => ideiaDaRef(r.id)).length;
+  if (!nUsadas) MK.refUsadas = false;
+  const base = D.refs.filter(r => MK.refUsadas ? ideiaDaRef(r.id) : !ideiaDaRef(r.id));
+  const l = base.filter(r => (!fa || (fa === '-' ? !r.acao_id : r.acao_id === fa)) && (!fc || (fc === '-' ? !refCat(r.categoria_id) : r.categoria_id === fc)));
+  const usadas = acoesMkt().filter(a => base.some(r => r.acao_id === a.id));
+  const semCat = base.filter(r => !refCat(r.categoria_id)).length;
   const cats = [...D.refCats].sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
   $('mk-corpo').innerHTML = `
     <div class="mk-topo"><div class="mk-per-tit">Mural de referências</div>
@@ -655,26 +660,27 @@ function mural() {
     </div>
     <div class="mk-filtros">
       <div class="mk-filtro-acoes mk-cats">
-        <button class="mk-fa ${!fc ? 'on' : ''}" style="--cor:var(--text2)" onclick="CP.mk.refFiltroCat('')">Todas (${D.refs.length})</button>
-        ${cats.map(c => `<button class="mk-fa ${fc === c.id ? 'on' : ''}" style="--cor:${c.cor}" onclick="CP.mk.refFiltroCat('${c.id}')" ondblclick="CP.mk.refCatEditar('${c.id}')" title="Duplo clique para editar"><span class="pt"></span>${esc(c.nome)} (${D.refs.filter(r => r.categoria_id === c.id).length})</button>`).join('')}
+        <button class="mk-fa ${!fc ? 'on' : ''}" style="--cor:var(--text2)" onclick="CP.mk.refFiltroCat('')">Todas (${base.length})</button>
+        ${cats.map(c => `<button class="mk-fa ${fc === c.id ? 'on' : ''}" style="--cor:${c.cor}" onclick="CP.mk.refFiltroCat('${c.id}')" ondblclick="CP.mk.refCatEditar('${c.id}')" title="Duplo clique para editar"><span class="pt"></span>${esc(c.nome)} (${base.filter(r => r.categoria_id === c.id).length})</button>`).join('')}
         ${semCat && cats.length ? `<button class="mk-fa ${fc === '-' ? 'on' : ''}" style="--cor:var(--text3)" onclick="CP.mk.refFiltroCat('-')"><span class="pt"></span>Sem categoria (${semCat})</button>` : ''}
         <button class="mk-fa mk-fa-nova" onclick="CP.mk.refCatEditar()"><i class="ti ti-plus"></i> Nova categoria</button>
         ${fc && fc !== '-' ? `<button class="btn-link" style="font-size:13px" onclick="CP.mk.refCatEditar('${fc}')">editar categoria</button>` : ''}
+        ${nUsadas ? `<button class="mk-fa mk-fa-usadas ${MK.refUsadas ? 'on' : ''}" style="--cor:var(--c2)" onclick="CP.mk.refVerUsadas()"><i class="ti ti-bulb"></i> ${MK.refUsadas ? 'Voltar às referências' : `Já viraram ideia (${nUsadas})`}</button>` : ''}
       </div>
       ${usadas.length ? `<div class="mk-filtro-sel"><select onchange="CP.mk.refFiltro(this.value)"><option value="">Todas as ações</option><option value="-" ${fa === '-' ? 'selected' : ''}>Só gerais (sem ação)</option>${usadas.map(a => `<option value="${a.id}" ${fa === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>` : ''}
     </div>
     <div class="mk-mural" ondragover="CP.mk.sobreArq(event)" ondragleave="if(!this.contains(event.relatedTarget))this.classList.remove('alvo')" ondrop="CP.mk.soltarRef(event)">
-      ${l.map(r => { const c = refCat(r.categoria_id); const nIdeias = D.posts.filter(p => p.referencia_id === r.id).length; return `<div class="mr-item" style="--cor:${c ? c.cor : r.acao_id ? corAcao(r.acao_id) : 'var(--border2)'}">
-        <button class="mr-virar" onclick="CP.mk.refIdeia('${r.id}')" title="Transformar em ideia"><i class="ti ti-bulb"></i> Virar ideia</button>
-        ${nIdeias ? `<span class="mr-usada" title="Ideias criadas a partir desta referência">${nIdeias} ideia${nIdeias > 1 ? 's' : ''}</span>` : ''}
+      ${l.map(r => { const c = refCat(r.categoria_id); const ide = ideiaDaRef(r.id); return `<div class="mr-item" style="--cor:${c ? c.cor : r.acao_id ? corAcao(r.acao_id) : 'var(--border2)'}">
+        ${ide ? `<button class="mr-usada" onclick="CP.mk.post('${ide.id}')" title="Abrir a ideia">virou: ${esc(ide.titulo)}</button>` : `<button class="mr-virar" onclick="CP.mk.refIdeia('${r.id}')" title="Transformar em ideia"><i class="ti ti-bulb"></i> Virar ideia</button>`}
         ${r.tipo === 'imagem' ? `<div class="mr-img" onclick="CP.mk.verRef('${r.id}')">${img(r.thumb)}</div>`
           : `<a class="mr-link" href="${esc(r.url)}" target="_blank" rel="noopener"><i class="ti ti-${/instagram/.test(r.url) ? 'brand-instagram' : /pinterest/.test(r.url) ? 'brand-pinterest' : /tiktok/.test(r.url) ? 'brand-tiktok' : 'link'}"></i><b>${esc(r.titulo || dominio(r.url))}</b><small>${esc(dominio(r.url))}</small></a>`}
         <div class="mr-rodape" onclick="CP.mk.verRef('${r.id}')">${r.nota ? `<div class="mr-nota">${esc(r.nota)}</div>` : ''}
           <div class="mr-tags">${c ? `<span class="mr-cat" style="--cor:${c.cor}">${esc(c.nome)}</span>` : ''}<span class="is">${r.acao_id ? esc(acao(r.acao_id)?.nome || '') : 'geral'}</span></div></div>
-      </div>`; }).join('') || `<div class="empty" style="column-span:all">${D.refs.length ? 'Nenhuma referência neste filtro.' : 'Nenhuma referência ainda.'} Arraste imagens para cá, cole com Ctrl+V ou cole um link no campo acima.</div>`}
+      </div>`; }).join('') || `<div class="empty" style="column-span:all">${MK.refUsadas ? 'Nenhuma neste filtro.' : base.length ? 'Nenhuma referência neste filtro.' : 'Nenhuma referência esperando virar ideia.'} Arraste imagens para cá, cole com Ctrl+V ou cole um link no campo acima.</div>`}
     </div>`;
 }
 mk.refFiltro = v => { MK.refAcao = v; mural(); };
+mk.refVerUsadas = () => { MK.refUsadas = !MK.refUsadas; MK.refCat = ''; mural(); };
 mk.refFiltroCat = v => { MK.refCat = v; mural(); };
 mk.soltarRef = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); e.currentTarget.classList.remove('alvo'); mk.refArquivos(e.dataTransfer.files); };
 const refAcaoSel = () => ($('rf-acao')?.value ?? (MK.refAcao && MK.refAcao !== '-' ? MK.refAcao : '')) || null;
@@ -720,10 +726,10 @@ mk.verRef = id => {
       <div class="field"><label>Categoria</label><select id="rf-cat-ed"><option value="">Sem categoria</option>${D.refCats.map(c => `<option value="${c.id}" ${r.categoria_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
       <div class="field"><label>Ação</label><select id="rf-acao-ed"><option value="">Referência geral</option>${acoesMkt().map(a => `<option value="${a.id}" ${r.acao_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
     </div>
-    ${D.posts.some(p => p.referencia_id === id) ? `<div class="field"><label>Ideias que saíram desta referência</label>${D.posts.filter(p => p.referencia_id === id).map(p => `<div class="item click" onclick="CP.fecharModal();CP.mk.post('${p.id}')"><div class="im"><div class="in">${esc(p.titulo)}</div><div class="is">${label(STATUS_POST, p.status)}${p.data ? ' · ' + dataBR(p.data) : ' · sem data'}</div></div></div>`).join('')}</div>` : ''}
+    ${ideiaDaRef(id) ? (p => `<div class="field"><label>Virou a ideia</label><div class="item click" onclick="CP.fecharModal();CP.mk.post('${p.id}')"><div class="im"><div class="in">${esc(p.titulo)}</div><div class="is">${label(STATUS_POST, p.status)}${p.data ? ' · ' + dataBR(p.data) : ' · sem data'}</div></div></div></div>`)(ideiaDaRef(id)) : ''}
     <div class="mact"><button class="btn-go" onclick="CP.mk.salvarRef('${id}')">Salvar</button>
-      <button class="btn-sec" onclick="CP.mk.refIdeia('${id}')"><i class="ti ti-bulb"></i> Transformar em ideia</button>
-      <button class="btn-danger" onclick="CP.mk.apagarRef('${id}')">Excluir</button></div>`);
+      ${ideiaDaRef(id) ? '' : `<button class="btn-sec" onclick="CP.mk.refIdeia('${id}')"><i class="ti ti-bulb"></i> Transformar em ideia</button>
+      <button class="btn-danger" onclick="CP.mk.apagarRef('${id}')">Excluir</button>`}</div>`);
 };
 mk.salvarRef = async id => {
   const r = D.refs.find(x => x.id === id);
@@ -746,6 +752,7 @@ mk.apagarRef = async id => {
 // referência → ideia: cria um post sem data ligado à referência
 mk.refIdeia = id => {
   const r = D.refs.find(x => x.id === id);
+  if (ideiaDaRef(id)) return toast('Esta referência já virou ideia', true);
   const acaoPadrao = r.acao_id || MK.fAcoes[0] || acoesMkt().find(a => a.status === 'em_andamento')?.id || acoesMkt()[0]?.id || '';
   const titulo = r.titulo || (r.nota || '').split('\n')[0].slice(0, 80);
   abrirModal(`<h3>Transformar em ideia<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
@@ -771,7 +778,7 @@ mk.refIdeiaOk = async (id, abrir = false) => {
   const n = await q(sb.from('posts').insert(o).select().single());
   D.posts.push(n);
   fecharModal();
-  toast('Ideia criada no Banco de ideias');
+  toast('Ideia criada no Banco de ideias; a referência saiu do mural');
   redesenharTudo();
 };
 
@@ -1347,7 +1354,7 @@ mk.fecharPost = () => {
 function formPost(p, id, modal) {
   const st = p.status;
   const cor = corAcao(p.acao_id);
-  const refs = D.refs.filter(r => r.acao_id && r.acao_id === p.acao_id);
+  const refs = D.refs.filter(r => r.acao_id && r.acao_id === p.acao_id && !ideiaDaRef(r.id));
   const M = k => p[k] ?? '';
   return `<div class="mk-pform" style="--cor:${cor}">
     <h3><span>${id ? 'Post' : 'Novo post'}</span>
@@ -1625,7 +1632,8 @@ mk.duplicarPost = async id => {
 };
 mk.apagarPost = async id => {
   const ims = imgsDe(id);
-  if (!confirm(`Excluir este post${ims.length ? ` e as ${ims.length} imagem(ns) dele` : ''}?`)) return;
+  const deRef = D.posts.find(x => x.id === id)?.referencia_id;
+  if (!confirm(`Excluir este post${ims.length ? ` e as ${ims.length} imagem(ns) dele` : ''}?${deRef ? ' A referência de origem volta para o mural.' : ''}`)) return;
   await q(sb.from('posts').delete().eq('id', id));
   await apagarArquivos(ims.flatMap(x => [x.path, x.thumb]));
   D.imgs = D.imgs.filter(x => x.post_id !== id);
