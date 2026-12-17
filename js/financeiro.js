@@ -1,6 +1,6 @@
-import { sb, META_ANO, META_CLIENTES_MES, TICKET_META, CANAIS, ORIGENS_CLIENTE } from './config.js?v=17';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw, label } from './ui.js?v=17';
-import { S, CP, contaNome } from './state.js?v=17';
+import { sb, META_ANO, META_CLIENTES_MES, TICKET_META, CANAIS, ORIGENS_CLIENTE } from './config.js?v=18';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, toast, q, abrirModal, fecharModal, sw, label } from './ui.js?v=18';
+import { S, CP, contaNome } from './state.js?v=18';
 
 const fn = (CP.fn = {});
 const F = { aba: 'resumo', mes: hoje().slice(0, 7), tipo: 'todos', ano: hoje().slice(0, 4) };
