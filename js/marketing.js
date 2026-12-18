@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=24';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=24';
-import { S, CP } from './state.js?v=24';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=24';
+import { sb, TIPOS_ACAO } from './config.js?v=25';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=25';
+import { S, CP } from './state.js?v=25';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=25';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -36,6 +36,11 @@ const acoesMkt = () => S.acoes.filter(a => a.tipo !== 'negociacao');
 const acao = id => S.acoes.find(a => a.id === id);
 const corAcao = id => acao(id)?.cor || '#8a6d3b';
 const pilar = id => D.pilares.find(x => x.id === id);
+// post pode não ter ação; só some se a ação dele foi apagada
+const postOk = p => !p.acao_id || !!acao(p.acao_id);
+const nomeAcao = p => acao(p.acao_id)?.nome || 'Sem ação';
+const optSemAcao = sel => `<option value="" ${!sel ? 'selected' : ''}>Sem ação</option>`;
+const acaoInicial = () => (MK.fAcoes[0] && MK.fAcoes[0] !== '-' ? MK.fAcoes[0] : '');
 const pilaresAtivos = () => D.pilares.filter(x => x.ativo);
 const imgsDe = id => D.imgs.filter(x => x.post_id === id).sort((a, b) => a.ordem - b.ordem);
 const capa = id => imgsDe(id)[0];
@@ -83,7 +88,7 @@ const MENU = [['semana', 'home', 'Semana'], ['calendario', 'calendar-month', 'Ca
 
 function desenhar() {
   const hj = hoje();
-  const visiveis = D.posts.filter(p => acao(p.acao_id));
+  const visiveis = D.posts.filter(postOk);
   const nAtras = visiveis.filter(atrasado).length;
   const nSemData = visiveis.filter(p => !p.data).length;
   const nHoje = visiveis.filter(p => p.data === hj).length;
@@ -113,8 +118,8 @@ function redesenharCorpo() {
 }
 
 /* ============ filtros (ação, canal, situação) ============ */
-const filtrar = ps => ps.filter(p => acao(p.acao_id)
-  && (!MK.fAcoes.length || MK.fAcoes.includes(p.acao_id))
+const filtrar = ps => ps.filter(p => postOk(p)
+  && (!MK.fAcoes.length || MK.fAcoes.includes(p.acao_id || '-'))
   && (!MK.fCanal || p.canal === MK.fCanal)
   && (!MK.fStatus || p.status === MK.fStatus)
   && (!MK.fPilar || (MK.fPilar === '-' ? !p.pilar_id : p.pilar_id === MK.fPilar)));
@@ -123,7 +128,8 @@ function barraFiltros(opcoes = {}) {
   const usadas = acoesMkt().filter(a => D.posts.some(p => p.acao_id === a.id));
   const algum = MK.fAcoes.length || MK.fCanal || MK.fStatus || MK.fPilar;
   return `<div class="mk-filtros">
-    <div class="mk-filtro-acoes">${usadas.map(a => `<button class="mk-fa ${MK.fAcoes.includes(a.id) ? 'on' : ''} ${MK.fAcoes.length && !MK.fAcoes.includes(a.id) ? 'apagada' : ''}" style="--cor:${a.cor || '#8a6d3b'}" onclick="CP.mk.fAcao('${a.id}')" title="${esc(a.nome)}"><span class="pt"></span>${esc(a.nome)}</button>`).join('')}</div>
+    <div class="mk-filtro-acoes">${usadas.map(a => `<button class="mk-fa ${MK.fAcoes.includes(a.id) ? 'on' : ''} ${MK.fAcoes.length && !MK.fAcoes.includes(a.id) ? 'apagada' : ''}" style="--cor:${a.cor || '#8a6d3b'}" onclick="CP.mk.fAcao('${a.id}')" title="${esc(a.nome)}"><span class="pt"></span>${esc(a.nome)}</button>`).join('')}
+      ${D.posts.some(p => !p.acao_id) ? `<button class="mk-fa ${MK.fAcoes.includes('-') ? 'on' : ''} ${MK.fAcoes.length && !MK.fAcoes.includes('-') ? 'apagada' : ''}" style="--cor:#8a6d3b" onclick="CP.mk.fAcao('-')"><span class="pt"></span>Sem ação</button>` : ''}</div>
     <div class="mk-filtro-sel">
       <select onchange="CP.mk.fCanal(this.value)"><option value="">Todos os canais</option>${CANAIS_POST.map(([v, l]) => `<option value="${v}" ${MK.fCanal === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${opcoes.semStatus ? '' : `<select onchange="CP.mk.fStatus(this.value)"><option value="">Todas as situações</option>${STATUS_POST.map(([v, l]) => `<option value="${v}" ${MK.fStatus === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
@@ -147,11 +153,11 @@ function cartao(p, tam = 'p') {
   const rf = tam !== 'p' && !cp && p.ref_thumb ? { thumb: p.ref_thumb } : null;
   return `<div class="pc pc-${tam} st-${p.status} ${alerta}${sel}${cp || rf ? ' com-img' : ''}" style="--cor:${cor}" draggable="true"
       ondragstart="CP.mk.arrastar(event,'${p.id}')" ondragend="CP.mk.fimArrastar()" onclick="event.stopPropagation();CP.mk.post('${p.id}')"
-      title="${esc(p.titulo)} · ${esc(acao(p.acao_id)?.nome || '')} · ${label(STATUS_POST, p.status)}">
+      title="${esc(p.titulo)} · ${esc(nomeAcao(p))} · ${label(STATUS_POST, p.status)}">
     ${cp ? img(cp.thumb, 'pc-img', 'draggable="false"') : rf ? `<div class="pc-ref">${img(rf.thumb, 'pc-img', 'draggable="false"')}<span>referência</span></div>` : ''}
     <div class="pc-top"><i class="ti ti-${ICONE_CANAL[p.canal] || 'dots'}"></i>${p.hora ? `<span>${esc(p.hora)}</span>` : ''}${tam === 'p' && D.imgs.some(x => x.post_id === p.id) ? '<i class="ti ti-photo" style="color:var(--text3)"></i>' : ''}<span class="pc-st">${label(STATUS_POST, p.status)}</span></div>
     <div class="pc-tit">${esc(p.titulo)}</div>
-    ${tam !== 'p' ? `<div class="pc-acao">${esc(acao(p.acao_id)?.nome || '')}</div>` : ''}
+    ${tam !== 'p' && acao(p.acao_id) ? `<div class="pc-acao">${esc(acao(p.acao_id).nome)}</div>` : ''}
     ${tam !== 'p' && pilar(p.pilar_id) ? `<div class="pc-pilar" style="--pc:${pilar(p.pilar_id).cor}">${esc(pilar(p.pilar_id).nome)}</div>` : ''}
     ${tam === 'g' && p.roteiro ? `<div class="pc-rot">${esc(p.roteiro.slice(0, 160))}${p.roteiro.length > 160 ? '…' : ''}</div>` : ''}
     ${tam === 'k' && p.data ? `<div class="pc-data ${alerta}">${alerta === 'atras' ? 'atrasado · ' : ''}${diaSemana(p.data)} ${dataBR(p.data)}</div>` : tam === 'k' ? '<div class="pc-data">sem data</div>' : ''}
@@ -356,7 +362,7 @@ function vistaCanal() {
     ${canais.map(([v, l]) => {
       const pc = ps.filter(p => p.canal === v);
       return `<div class="mk-canal-linha"><div class="mk-canal-nome"><i class="ti ti-${ICONE_CANAL[v]}"></i> ${l}</div>
-        ${dias.map(d => `<div class="mk-canal-cel ${dt(d).getDay() % 6 === 0 ? 'fds' : ''}" ${alvo('data', d)}>${pc.filter(p => p.data === d).map(p => `<div class="pc-ponto st-${p.status}" style="--cor:${corAcao(p.acao_id)}" draggable="true" ondragstart="CP.mk.arrastar(event,'${p.id}')" ondragend="CP.mk.fimArrastar()" onclick="CP.mk.post('${p.id}')" title="${esc(p.titulo)} · ${esc(acao(p.acao_id)?.nome || '')} · ${label(STATUS_POST, p.status)}"></div>`).join('')}</div>`).join('')}
+        ${dias.map(d => `<div class="mk-canal-cel ${dt(d).getDay() % 6 === 0 ? 'fds' : ''}" ${alvo('data', d)}>${pc.filter(p => p.data === d).map(p => `<div class="pc-ponto st-${p.status}" style="--cor:${corAcao(p.acao_id)}" draggable="true" ondragstart="CP.mk.arrastar(event,'${p.id}')" ondragend="CP.mk.fimArrastar()" onclick="CP.mk.post('${p.id}')" title="${esc(p.titulo)} · ${esc(nomeAcao(p))} · ${label(STATUS_POST, p.status)}"></div>`).join('')}</div>`).join('')}
         <div class="mk-canal-tot"><b>${pc.length}</b></div></div>`;
     }).join('')}
   </div>
@@ -375,7 +381,7 @@ function linhaPost(p) {
   return `<div class="item click" onclick="CP.mk.post('${p.id}')">
     <div class="mk-ico" style="--cor:${corAcao(p.acao_id)}"><i class="ti ti-${ICONE_CANAL[p.canal] || 'dots'}"></i></div>
     <div class="im"><div class="in" style="white-space:normal">${esc(p.titulo)}</div>
-      <div class="is">${label(CANAIS_POST, p.canal)}${p.hora ? ' · ' + esc(p.hora) : ''} · ${esc(acao(p.acao_id)?.nome || '')}${atrasado(p) ? ' · <b style="color:var(--c5)">atrasado</b>' : ''}</div></div>
+      <div class="is">${label(CANAIS_POST, p.canal)}${p.hora ? ' · ' + esc(p.hora) : ''} · ${esc(nomeAcao(p))}${atrasado(p) ? ' · <b style="color:var(--c5)">atrasado</b>' : ''}</div></div>
     <span class="badge ${COR_POST[p.status]}">${label(STATUS_POST, p.status)}</span></div>`;
 }
 
@@ -392,13 +398,12 @@ function colunaSemData() {
 mk.ideiaRapida = async el => {
   const titulo = el.value.trim();
   if (!titulo) return;
-  const acaoId = MK.fAcoes[0] || acoesMkt().find(a => a.status === 'em_andamento')?.id || acoesMkt()[0]?.id;
-  if (!acaoId) return toast('Cadastre uma ação primeiro', true);
+  const acaoId = acaoInicial() || null;
   el.disabled = true;
   const n = await q(sb.from('posts').insert({ titulo, acao_id: acaoId, canal: MK.fCanal || 'feed', status: 'ideia', data: null }).select().single());
   D.posts.push(n);
   redesenharCorpo();
-  toast(`Ideia guardada em ${acao(acaoId)?.nome}`);
+  toast(acaoId ? `Ideia guardada em ${acao(acaoId)?.nome}` : 'Ideia guardada');
   setTimeout(() => document.querySelector('.mk-ideia')?.focus(), 30);
 };
 
@@ -429,7 +434,7 @@ function ideias() {
       <button class="btn-sec mk-btn-auto" onclick="CP.mk.gerenciarPilares()"><i class="ti ti-adjustments"></i> Pilares de conteúdo</button></div></div>
     <div class="mk-cap">
       <input class="inp" id="mk-cap-txt" placeholder="Escreva a ideia e aperte Enter" onkeydown="if(event.key==='Enter')CP.mk.capturar()">
-      <select id="mk-cap-acao">${acoesMkt().map(a => `<option value="${a.id}" ${(MK.fAcoes[0] || acoesMkt().find(x => x.status === 'em_andamento')?.id) === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select>
+      <select id="mk-cap-acao">${optSemAcao(acaoInicial())}${acoesMkt().map(a => `<option value="${a.id}" ${acaoInicial() === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select>
       <select id="mk-cap-pilar"><option value="">Sem pilar</option>${pilaresAtivos().map(x => `<option value="${x.id}" ${MK.fPilar === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
       <select id="mk-cap-canal">${CANAIS_POST.map(([v, l]) => `<option value="${v}" ${(MK.fCanal || 'feed') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     </div>
@@ -465,9 +470,8 @@ function ideias() {
 mk.ideiaPilar = async (el, pilarId) => {
   const titulo = el.value.trim();
   if (!titulo) return;
-  const o = { titulo, acao_id: $('mk-cap-acao')?.value || acoesMkt()[0]?.id, pilar_id: pilarId || null, canal: $('mk-cap-canal')?.value || 'feed', status: 'ideia', data: null };
-  if (!o.acao_id) return toast('Cadastre uma ação primeiro', true);
-  const sel = { a: o.acao_id, p: $('mk-cap-pilar')?.value || '', c: o.canal };
+  const o = { titulo, acao_id: $('mk-cap-acao')?.value || null, pilar_id: pilarId || null, canal: $('mk-cap-canal')?.value || 'feed', status: 'ideia', data: null };
+  const sel = { a: o.acao_id || '', p: $('mk-cap-pilar')?.value || '', c: o.canal };
   el.disabled = true;
   D.posts.push(await q(sb.from('posts').insert(o).select().single()));
   ideias();
@@ -478,9 +482,8 @@ mk.ideiaPilar = async (el, pilarId) => {
 mk.capturar = async () => {
   const t = $('mk-cap-txt').value.trim();
   if (!t) return;
-  const o = { titulo: t, acao_id: $('mk-cap-acao').value, pilar_id: $('mk-cap-pilar').value || null, canal: $('mk-cap-canal').value, status: 'ideia', data: null };
-  if (!o.acao_id) return toast('Cadastre uma ação primeiro', true);
-  const sel = { a: o.acao_id, p: o.pilar_id || '', c: o.canal };
+  const o = { titulo: t, acao_id: $('mk-cap-acao').value || null, pilar_id: $('mk-cap-pilar').value || null, canal: $('mk-cap-canal').value, status: 'ideia', data: null };
+  const sel = { a: o.acao_id || '', p: o.pilar_id || '', c: o.canal };
   D.posts.push(await q(sb.from('posts').insert(o).select().single()));
   ideias();
   $('mk-cap-acao').value = sel.a; $('mk-cap-pilar').value = sel.p; $('mk-cap-canal').value = sel.c;
@@ -557,7 +560,7 @@ mk.apagarPilar = async id => {
 /* ============ semana: o que fazer agora ============ */
 function telaSemana() {
   const hj = hoje(), am = somaDias(hj, 1), fim7 = somaDias(hj, 6);
-  const ps = D.posts.filter(p => acao(p.acao_id));
+  const ps = D.posts.filter(postOk);
   const deHoje = ps.filter(p => p.data === hj), deAmanha = ps.filter(p => p.data === am);
   const atras = ps.filter(atrasado).sort((a, b) => a.data < b.data ? -1 : 1);
   const semMet = ps.filter(p => p.status === 'publicado' && p.data && p.data <= somaDias(hj, -2) && p.m_alcance == null && ['feed', 'reels', 'carrossel', 'stories'].includes(p.canal));
@@ -600,7 +603,7 @@ function telaSemana() {
 /* ============ grade do perfil (como o feed vai ficar) ============ */
 function gradePerfil() {
   const canais = MK.gradeReels ? ['feed', 'carrossel', 'reels'] : ['feed', 'carrossel'];
-  const ps = D.posts.filter(p => acao(p.acao_id) && p.data && canais.includes(p.canal))
+  const ps = D.posts.filter(p => postOk(p) && p.data && canais.includes(p.canal))
     .sort((a, b) => ((b.data || '') + (b.hora || '')) < ((a.data || '') + (a.hora || '')) ? -1 : 1);
   const futuros = ps.filter(p => p.status !== 'publicado'), pub = ps.filter(p => p.status === 'publicado').slice(0, 12);
   const l = [...futuros, ...pub];
@@ -745,12 +748,12 @@ mk.apagarRef = async id => {
 // referência → ideia: cria um post sem data ligado à referência
 mk.refIdeia = id => {
   const r = D.refs.find(x => x.id === id);
-  const acaoPadrao = r.acao_id || MK.fAcoes[0] || acoesMkt().find(a => a.status === 'em_andamento')?.id || acoesMkt()[0]?.id || '';
+  const acaoPadrao = r.acao_id || acaoInicial();
   const titulo = r.titulo || (r.nota || '').split('\n')[0].slice(0, 80);
   abrirModal(`<h3>Transformar em ideia<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
     <div class="ri-ref">${r.tipo === 'imagem' ? img(r.thumb) : `<i class="ti ti-link"></i>`}<div><div class="in" style="white-space:normal">${esc(r.titulo || (r.tipo === 'link' ? dominio(r.url) : 'Imagem de referência'))}</div>${r.nota ? `<div class="is">${esc(r.nota)}</div>` : ''}</div></div>
     <div class="field"><label>Ideia</label><input id="ri-tit" value="${esc(titulo)}" placeholder="Ex.: Reels com a mesma transição, mostrando o bordado" onkeydown="if(event.key==='Enter')CP.mk.refIdeiaOk('${id}')"></div>
-    <div class="field"><label>Ação</label><select id="ri-acao">${acoesMkt().map(a => `<option value="${a.id}" ${acaoPadrao === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
+    <div class="field"><label>Ação</label><select id="ri-acao">${optSemAcao(acaoPadrao)}${acoesMkt().map(a => `<option value="${a.id}" ${acaoPadrao === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
     <div class="field"><label>Canal</label></div>
     <div class="chips" id="ri-canal">${CANAIS_POST.map(([v, l]) => `<button class="chip sm ${(r.tipo === 'link' && /reel|tiktok/.test(r.url) ? 'reels' : 'feed') === v ? 'on' : ''}" data-v="${v}" onclick="CP.mk.escolher('ri-canal',this)">${l}</button>`).join('')}</div>
     ${D.pilares.length ? `<div class="field"><label>Pilar</label></div>
@@ -763,8 +766,7 @@ mk.refIdeiaOk = async (id, abrir = false) => {
   const r = D.refs.find(x => x.id === id);
   const titulo = $('ri-tit').value.trim();
   if (!titulo) return toast('Escreva a ideia', true);
-  const acaoId = $('ri-acao').value;
-  if (!acaoId) return toast('Cadastre uma ação primeiro', true);
+  const acaoId = $('ri-acao').value || null;
   const o = { titulo, acao_id: acaoId, canal: escolhido('ri-canal') || 'feed', pilar_id: escolhido('ri-pilar') || null, status: 'ideia', data: null,
     roteiro: $('ri-rot').value.trim() || null, referencias: r.tipo === 'link' ? r.url : null,
     ref_path: r.tipo === 'imagem' ? r.path : null, ref_thumb: r.tipo === 'imagem' ? r.thumb : null };
@@ -1322,7 +1324,7 @@ mk.post = (id, acaoId, data) => {
   if (id) { MK.postAberto = id; MK.novoPost = null; }
   else {
     MK.postAberto = 'novo';
-    MK.novoPost = { acao_id: acaoId || MK.acaoId || MK.fAcoes[0] || acoesMkt().find(a => a.status === 'em_andamento')?.id || acoesMkt()[0]?.id || '', canal: MK.fCanal || 'feed', status: 'ideia', data: data || null, pilar_id: MK.fPilar && MK.fPilar !== '-' ? MK.fPilar : null };
+    MK.novoPost = { acao_id: acaoId || MK.acaoId || acaoInicial(), canal: MK.fCanal || 'feed', status: 'ideia', data: data || null, pilar_id: MK.fPilar && MK.fPilar !== '-' ? MK.fPilar : null };
   }
   if (largo()) {
     const wrap = document.querySelector('.mk-wrap');
@@ -1360,7 +1362,7 @@ function formPost(p, id, modal) {
     <div id="ep-edicao">
     ${D.modelos.length ? `<div class="field"><select id="ep-modelo" class="ep-modelo" onchange="CP.mk.usarModelo(this.value);this.value=''"><option value="">Começar a partir de um modelo…</option>${D.modelos.map(m => `<option value="${m.id}">${esc(m.nome)}${m.canal ? ' · ' + label(CANAIS_POST, m.canal) : ''}</option>`).join('')}</select></div>` : ''}
     <div class="field"><label>Título / ideia</label><input id="ep-titulo" value="${esc(p.titulo)}" onkeydown="if(event.key==='Enter')CP.mk.salvarPost('${id || ''}')"></div>
-    <div class="field"><label>Ação</label><select id="ep-acao" onchange="this.closest('.mk-pform').style.setProperty('--cor', (CP.mk.corDe(this.value)))">${acoesMkt().map(a => `<option value="${a.id}" ${p.acao_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
+    <div class="field"><label>Ação</label><select id="ep-acao" onchange="this.closest('.mk-pform').style.setProperty('--cor', (CP.mk.corDe(this.value)))">${optSemAcao(p.acao_id)}${acoesMkt().map(a => `<option value="${a.id}" ${p.acao_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
     <div class="r2">
       <div class="field"><label>Data</label><input id="ep-data" type="date" value="${p.data || ''}"></div>
       <div class="field"><label>Horário</label><input id="ep-hora" type="time" value="${esc(p.hora)}"></div>
@@ -1579,7 +1581,7 @@ const escolhido = g => document.querySelector(`#${g} .chip.on`)?.dataset.v;
 const inteiro = el => { const v = ($(el)?.value || '').replace(/\D/g, ''); return v === '' ? null : parseInt(v, 10); };
 function lerPost() {
   const o = {
-    titulo: $('ep-titulo').value.trim(), acao_id: $('ep-acao').value, data: $('ep-data').value || null, hora: $('ep-hora').value || null,
+    titulo: $('ep-titulo').value.trim(), acao_id: $('ep-acao').value || null, data: $('ep-data').value || null, hora: $('ep-hora').value || null,
     canal: escolhido('ep-canal') || 'feed', status: escolhido('ep-status') || 'ideia',
     ...(document.getElementById('ep-pilar') ? { pilar_id: escolhido('ep-pilar') || null } : {}),
     referencias: $('ep-ref').value.trim() || null, roteiro: $('ep-roteiro').value.trim() || null, legenda: $('ep-legenda').value.trim() || null,
@@ -1605,7 +1607,6 @@ function redesenharTudo() {
 async function gravarPost(id) {
   const o = lerPost();
   if (!o.titulo) { toast('Informe o título', true); return null; }
-  if (!o.acao_id) { toast('Escolha a ação', true); return null; }
   const antes = id ? D.posts.find(x => x.id === id) : null;
   const temMet = METRICAS.some(([k]) => o['m_' + k] != null);
   const mudouMet = METRICAS.some(([k]) => (o['m_' + k] ?? null) !== (antes?.['m_' + k] ?? null));

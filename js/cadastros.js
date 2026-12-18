@@ -1,7 +1,7 @@
-import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=24';
-import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=24';
-import { S, CP, carregarCadastros } from './state.js?v=24';
-import { camposEndereco, lerEndereco, temEndereco } from './clientes.js?v=24';
+import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=25';
+import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=25';
+import { S, CP, carregarCadastros } from './state.js?v=25';
+import { camposEndereco, lerEndereco, temEndereco } from './clientes.js?v=25';
 
 const cd = (CP.cd = {});
 const ABAS = [
