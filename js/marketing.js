@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=26';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=26';
-import { S, CP } from './state.js?v=26';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=26';
+import { sb, TIPOS_ACAO } from './config.js?v=27';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=27';
+import { S, CP } from './state.js?v=27';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=27';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -15,7 +15,7 @@ const MK = {
   fAcoes: [], fCanal: '', fStatus: '', fPilar: '',
   acoesVista: ls('cp-acoes-vista', 'cartoes'), ano: null, mostrarConcluidas: false,
   cmpOrdem: 'inicio', cmpDesc: false,
-  refAcao: '', refCat: '', resPeriodo: '90', resOrdem: 'eng', resDesc: true, gradeReels: true, previa: false,
+  refAcao: '', refCat: '', resPeriodo: '90', resOrdem: 'eng', resDesc: true, previa: false,
   postAberto: null,          // id do post no painel lateral ('novo' para um post novo)
   novoPost: null,            // dados iniciais do post novo
 };
@@ -84,9 +84,10 @@ export async function telaMarketing() {
 }
 
 /* ============ estrutura: menu lateral, conteúdo e painel ============ */
-const MENU = [['semana', 'home', 'Semana'], ['calendario', 'calendar-month', 'Calendário'], ['grade', 'layout-grid', 'Grade do perfil'], ['producao', 'layout-kanban', 'Produção'], ['ideias', 'bulb', 'Ideias'], ['referencias', 'photo-heart', 'Referências'], ['acoes', 'speakerphone', 'Ações'], ['resultados', 'chart-bar', 'Resultados'], ['tarefas', 'checkbox', 'Tarefas'], ['fornecedores', 'address-book', 'Fornecedores']];
+const MENU = [['semana', 'home', 'Semana'], ['calendario', 'calendar-month', 'Calendário'], ['producao', 'layout-kanban', 'Produção'], ['ideias', 'bulb', 'Ideias'], ['referencias', 'photo-heart', 'Referências'], ['acoes', 'speakerphone', 'Ações'], ['resultados', 'chart-bar', 'Resultados'], ['tarefas', 'checkbox', 'Tarefas'], ['fornecedores', 'address-book', 'Fornecedores']];
 
 function desenhar() {
+  if (!MENU.some(m => m[0] === MK.aba)) MK.aba = 'semana';
   const hj = hoje();
   const visiveis = D.posts.filter(postOk);
   const nAtras = visiveis.filter(atrasado).length;
@@ -106,7 +107,7 @@ function desenhar() {
     <aside class="mk-painel" id="mk-painel"></aside>
   </div>`;
   if (MK.acaoId) paginaAcao();
-  else ({ semana: telaSemana, acoes: telaAcoes, calendario, grade: gradePerfil, producao, ideias, referencias: mural, resultados, tarefas: todasTarefas, fornecedores })[MK.aba]();
+  else ({ semana: telaSemana, acoes: telaAcoes, calendario, producao, ideias, referencias: mural, resultados, tarefas: todasTarefas, fornecedores })[MK.aba]();
   if (MK.postAberto && largo()) painelPost();
 }
 mk.aba = a => { MK.aba = a; MK.acaoId = null; lsSet('cp-mk-aba', a); desenhar(); $('scroll').scrollTop = 0; };
@@ -114,7 +115,7 @@ mk.aba = a => { MK.aba = a; MK.acaoId = null; lsSet('cp-mk-aba', a); desenhar();
 function redesenharCorpo() {
   if (!$('mk-corpo')) return;
   if (MK.acaoId) paginaAcao();
-  else ({ semana: telaSemana, acoes: telaAcoes, calendario, grade: gradePerfil, producao, ideias, referencias: mural, resultados, tarefas: todasTarefas, fornecedores })[MK.aba]();
+  else ({ semana: telaSemana, acoes: telaAcoes, calendario, producao, ideias, referencias: mural, resultados, tarefas: todasTarefas, fornecedores })[MK.aba]();
 }
 
 /* ============ filtros (ação, canal, situação) ============ */
@@ -599,46 +600,6 @@ function telaSemana() {
         <div class="is">${ps.filter(p => !p.data).length} ideias guardadas sem data · <button class="btn-link" style="padding:0;font-size:12px" onclick="CP.mk.aba('ideias')">abrir banco de ideias</button></div></div>
     </div>`;
 }
-
-/* ============ grade do perfil (como o feed vai ficar) ============ */
-function gradePerfil() {
-  const canais = MK.gradeReels ? ['feed', 'carrossel', 'reels'] : ['feed', 'carrossel'];
-  const ps = D.posts.filter(p => postOk(p) && p.data && canais.includes(p.canal))
-    .sort((a, b) => ((b.data || '') + (b.hora || '')) < ((a.data || '') + (a.hora || '')) ? -1 : 1);
-  const futuros = ps.filter(p => p.status !== 'publicado'), pub = ps.filter(p => p.status === 'publicado').slice(0, 12);
-  const l = [...futuros, ...pub];
-  const tile = p => {
-    const c = capa(p.id);
-    return `<div class="gp-tile st-${p.status}" style="--cor:${corAcao(p.acao_id)}" draggable="true" ondragstart="CP.mk.arrastar(event,'${p.id}')" ondragend="CP.mk.fimArrastar()"
-        ondragover="CP.mk.sobre(event)" ondragleave="CP.mk.sai(event)" ondrop="CP.mk.trocarDatas(event,'${p.id}')" onclick="CP.mk.post('${p.id}')" title="${esc(p.titulo)}">
-      ${c ? img(c.thumb, 'gp-img', 'draggable="false"') : `<div class="gp-sem"><i class="ti ti-${ICONE_CANAL[p.canal]}"></i><span>${esc(p.titulo)}</span></div>`}
-      <div class="gp-info"><span>${dataBR(p.data).slice(0, 5)}</span>${p.canal === 'reels' ? '<i class="ti ti-movie"></i>' : p.canal === 'carrossel' || imgsDe(p.id).length > 1 ? '<i class="ti ti-layout-cards"></i>' : ''}</div>
-      ${p.status !== 'publicado' ? `<span class="gp-st">${label(STATUS_POST, p.status)}</span>` : ''}
-    </div>`;
-  };
-  $('mk-corpo').innerHTML = `
-    <div class="mk-topo"><div class="mk-per-tit">Grade do perfil</div>
-      <label class="mk-check"><input type="checkbox" ${MK.gradeReels ? 'checked' : ''} onchange="CP.mk.tgReels()"> Incluir reels</label></div>
-    <div class="is mk-sec" style="margin-bottom:10px">Como o perfil vai ficar, do mais novo (em cima) para o mais antigo. Arraste um post sobre outro para <b>trocar as datas</b> dos dois. Os publicados aparecem embaixo (últimos 12).</div>
-    <div class="gp-wrap"><div class="gp-perfil"><span class="ig-av">CP</span><div><b>casapenna</b><div class="is">${futuros.length} planejado${futuros.length === 1 ? '' : 's'} · ${pub.length} publicado${pub.length === 1 ? '' : 's'} na grade</div></div></div>
-      <div class="gp-grade">${l.map(tile).join('') || '<div class="empty" style="grid-column:1/-1">Nenhum post de feed com data.</div>'}</div>
-      ${futuros.length && pub.length ? '' : ''}</div>`;
-}
-mk.tgReels = () => { MK.gradeReels = !MK.gradeReels; gradePerfil(); };
-// troca data e horário entre dois posts
-mk.trocarDatas = async (e, alvoId) => {
-  e.preventDefault();
-  const id = arrastando || e.dataTransfer.getData('text/plain');
-  mk.fimArrastar();
-  if (!id || id === alvoId) return;
-  const a = D.posts.find(x => x.id === id), b = D.posts.find(x => x.id === alvoId);
-  if (!a || !b) return;
-  const da = { data: a.data, hora: a.hora }, db = { data: b.data, hora: b.hora };
-  Object.assign(a, db); Object.assign(b, da);
-  ordenar(); redesenharCorpo();
-  await Promise.all([sb.from('posts').update(db).eq('id', a.id), sb.from('posts').update(da).eq('id', b.id)]);
-  toast(`Datas trocadas: "${a.titulo}" agora em ${dataBR(a.data)}`);
-};
 
 /* ============ mural de referências ============ */
 const refCat = id => D.refCats.find(c => c.id === id);
