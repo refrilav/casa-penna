@@ -1,17 +1,19 @@
-import { sb } from './config.js?v=27';
-import { $, esc, toast, msgErro, fecharModal } from './ui.js?v=27';
-import { S, CP, isAdmin, carregarCadastros } from './state.js?v=27';
-import { telaInicio } from './inicio.js?v=27';
-import { telaNova } from './nova.js?v=27';
-import { telaVendas } from './vendas.js?v=27';
-import { telaCadastros } from './cadastros.js?v=27';
-import { telaFinanceiro } from './financeiro.js?v=27';
-import { telaMarketing } from './marketing.js?v=27';
+import { sb } from './config.js?v=28';
+import { $, esc, toast, msgErro, fecharModal } from './ui.js?v=28';
+import { S, CP, isAdmin, carregarCadastros, podeMarketing } from './state.js?v=28';
+import { telaInicio } from './inicio.js?v=28';
+import { telaNova } from './nova.js?v=28';
+import { telaVendas } from './vendas.js?v=28';
+import { telaCadastros } from './cadastros.js?v=28';
+import { telaFinanceiro } from './financeiro.js?v=28';
+import { telaMarketing } from './marketing.js?v=28';
 
 const TELAS = { inicio: telaInicio, nova: telaNova, vendas: telaVendas, financeiro: telaFinanceiro, marketing: telaMarketing, cadastros: telaCadastros };
 
 /* ============ navegação ============ */
 export function ir(tela, ...args) {
+  if (tela === 'marketing' && !podeMarketing()) tela = 'inicio';
+  if (['financeiro', 'cadastros'].includes(tela) && !isAdmin()) tela = 'inicio';
   S.tela = tela;
   document.body.classList.toggle('largo', tela === 'marketing');
   desenharNav();
@@ -28,7 +30,7 @@ function desenharNav() {
     ${b('inicio', 'home', 'Início')}
     ${b('vendas', 'receipt', 'Vendas')}
     ${b('nova', 'plus', 'Nova venda', 'nav-new')}
-    ${isAdmin() ? b('financeiro', 'wallet', 'Financeiro') + b('marketing', 'speakerphone', 'Marketing') : `<button onclick="CP.sair()"><i class="ti ti-logout"></i>Sair</button>`}
+    ${isAdmin() ? b('financeiro', 'wallet', 'Financeiro') + b('marketing', 'speakerphone', 'Marketing') : (podeMarketing() ? b('marketing', 'speakerphone', 'Marketing') : '') + `<button onclick="CP.sair()"><i class="ti ti-logout"></i>Sair</button>`}
   </div>`;
   $('nav').style.display = 'flex';
 }

@@ -1,5 +1,5 @@
-import { sb } from './config.js?v=27';
-import { q } from './ui.js?v=27';
+import { sb } from './config.js?v=28';
+import { q } from './ui.js?v=28';
 
 // estado global do app
 export const S = {
@@ -18,6 +18,7 @@ export const S = {
 };
 
 export const isAdmin = () => S.membro?.papel === 'admin';
+export const podeMarketing = () => isAdmin() || !!S.membro?.marketing;
 
 // window.CP guarda as funções chamadas pelos botões (onclick="CP.algo()")
 export const CP = (window.CP = window.CP || {});

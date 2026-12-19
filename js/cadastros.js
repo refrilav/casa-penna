@@ -1,7 +1,7 @@
-import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=27';
-import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=27';
-import { S, CP, carregarCadastros } from './state.js?v=27';
-import { camposEndereco, lerEndereco, temEndereco } from './clientes.js?v=27';
+import { sb, TIPOS_PRODUTO, ORIGENS_CLIENTE, TIPOS_ACAO, TIPOS_GRUPO } from './config.js?v=28';
+import { $, esc, brl, num, r2, inputNum, dataBR, fone, digitos, semAcento, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=28';
+import { S, CP, carregarCadastros } from './state.js?v=28';
+import { camposEndereco, lerEndereco, temEndereco } from './clientes.js?v=28';
 
 const cd = (CP.cd = {});
 const ABAS = [
@@ -291,11 +291,11 @@ cd.cat = id => {
 /* ============ equipe ============ */
 let MEMBROS = [];
 async function equipe() {
-  $('cd-corpo').innerHTML = `<div class="info" style="margin:0 16px 12px">Cadastre aqui o e-mail de quem pode usar o sistema. Depois a pessoa abre o app, toca em <b>Primeiro acesso</b> e cria a própria senha. Vendedora só lança e vê as próprias vendas; não vê custos nem cadastros.</div>` +
+  $('cd-corpo').innerHTML = `<div class="info" style="margin:0 16px 12px">Cadastre aqui o e-mail de quem pode usar o sistema. Depois a pessoa abre o app, toca em <b>Primeiro acesso</b> e cria a própria senha. Vendedora só lança e vê as próprias vendas; não vê custos nem cadastros. Ligando "Acesso ao Marketing", ela também usa a aba Marketing (sem orçamento e sem financeiro).</div>` +
     add('Adicionar pessoa', 'CP.cd.membro()') + `<div class="card" id="cd-eq"><div class="loading">Carregando…</div></div>`;
   MEMBROS = await q(sb.from('membros').select('*').order('nome'));
   $('cd-eq').innerHTML = MEMBROS.map(m => `<div class="item click" onclick="CP.cd.membro('${esc(m.email)}')"><div class="im"><div class="in">${esc(m.nome)}${off(m.ativo)}</div>
-    <div class="is">${esc(m.email)}${Number(m.comissao_pct) > 0 ? ` · comissão ${inputNum(m.comissao_pct)}%` : ''}</div></div><span class="badge ${m.papel === 'admin' ? 'bp' : 'bb'}">${m.papel === 'admin' ? 'administradora' : 'vendedora'}</span></div>`).join('');
+    <div class="is">${esc(m.email)}${Number(m.comissao_pct) > 0 ? ` · comissão ${inputNum(m.comissao_pct)}%` : ''}</div></div><span class="badge ${m.papel === 'admin' ? 'bp' : 'bb'}">${m.papel === 'admin' ? 'administradora' : m.marketing ? 'vendedora + marketing' : 'vendedora'}</span></div>`).join('');
 }
 cd.membro = email => {
   const m = email ? MEMBROS.find(x => x.email === email) : { papel: 'vendedora', ativo: true };
@@ -303,6 +303,7 @@ cd.membro = email => {
     ...(email ? [] : [{ k: 'email', l: 'E-mail', t: 'email' }]),
     { k: 'nome', l: 'Nome', t: 'text' },
     { k: 'papel', l: 'Acesso', t: 'select', opts: [['vendedora', 'Vendedora'], ['admin', 'Administradora']] },
+    { k: 'marketing', l: 'Acesso ao Marketing (para vendedora; administradora já tem)', t: 'bool' },
     { k: 'comissao_pct', l: 'Comissão sobre as vendas (%)', t: 'num', hint: 'Calculada sobre o valor das peças já com desconto, sem o frete. Deixe 0 para quem não recebe comissão.' },
     { k: 'ativo', l: 'Acesso liberado', t: 'bool' },
   ];

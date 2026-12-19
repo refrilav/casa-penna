@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=27';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=27';
-import { S, CP } from './state.js?v=27';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=27';
+import { sb, TIPOS_ACAO } from './config.js?v=28';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=28';
+import { S, CP, isAdmin } from './state.js?v=28';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=28';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -19,7 +19,7 @@ const MK = {
   postAberto: null,          // id do post no painel lateral ('novo' para um post novo)
   novoPost: null,            // dados iniciais do post novo
 };
-const D = { tarefas: [], posts: [], orc: [], forn: [], gastos: [], pilares: [], vendas: null, imgs: [], refs: [], modelos: [], refCats: [] };
+const D = { tarefas: [], posts: [], orc: [], forn: [], gastos: [], pilares: [], vendas: null, imgs: [], refs: [], modelos: [], refCats: [], equipe: [] };
 
 const CANAIS_POST = [['feed', 'Feed'], ['reels', 'Reels'], ['carrossel', 'Carrossel'], ['stories', 'Stories'], ['whatsapp', 'WhatsApp'], ['presencial', 'Presencial'], ['outro', 'Outro']];
 const STATUS_POST = [['ideia', 'Ideia'], ['roteiro', 'Roteiro'], ['captacao', 'Captação'], ['edicao', 'Edição mídia'], ['design', 'Design'], ['agendado', 'Agendado'], ['publicado', 'Publicado']];
@@ -55,7 +55,7 @@ const atrasado = p => p.data && p.data < hoje() && !['agendado', 'publicado'].in
 const pertoSemPronto = p => p.data && p.data >= hoje() && p.data <= somaDias(hoje(), 3) && ['ideia', 'roteiro'].includes(p.status);
 
 async function carregar() {
-  const [acoes, tarefas, posts, orc, forn, gastos, pilares, imgs, refs, modelos, refCats] = await Promise.all([
+  const [acoes, tarefas, posts, orc, forn, gastos, pilares, imgs, refs, modelos, refCats, equipe] = await Promise.all([
     q(sb.from('acoes').select('*').order('inicio', { nullsFirst: false }).range(0, 999)),
     q(sb.from('acao_tarefas').select('*').order('prazo', { nullsFirst: false }).range(0, 9999)),
     q(sb.from('posts').select('*').order('data', { nullsFirst: false }).order('hora').range(0, 9999)),
@@ -67,9 +67,10 @@ async function carregar() {
     q(sb.from('referencias').select('*').order('created_at', { ascending: false }).range(0, 9999)),
     q(sb.from('post_modelos').select('*').order('nome').range(0, 999)),
     q(sb.from('ref_categorias').select('*').order('ordem').order('nome').range(0, 999)),
+    sb.rpc('equipe_marketing').then(r => r.data || []),
   ]);
   S.acoes = acoes;
-  Object.assign(D, { tarefas, posts, orc, forn, pilares, imgs, refs, modelos, refCats, vendas: null, gastos: gastos.filter(g => g.tipo === 'saida' && g.status_efetivo !== 'cancelado') });
+  Object.assign(D, { tarefas, posts, orc, forn, pilares, imgs, refs, modelos, refCats, equipe, vendas: null, gastos: gastos.filter(g => g.tipo === 'saida' && g.status_efetivo !== 'cancelado') });
 }
 // vendas ligadas a ações (carrega uma vez, quando precisa)
 async function vendasAcoes() {
@@ -123,11 +124,12 @@ const filtrar = ps => ps.filter(p => postOk(p)
   && (!MK.fAcoes.length || MK.fAcoes.includes(p.acao_id || '-'))
   && (!MK.fCanal || p.canal === MK.fCanal)
   && (!MK.fStatus || p.status === MK.fStatus)
+  && (!MK.fMeus || p.responsavel === S.membro?.nome)
   && (!MK.fPilar || (MK.fPilar === '-' ? !p.pilar_id : p.pilar_id === MK.fPilar)));
 
 function barraFiltros(opcoes = {}) {
   const usadas = acoesMkt().filter(a => D.posts.some(p => p.acao_id === a.id));
-  const algum = MK.fAcoes.length || MK.fCanal || MK.fStatus || MK.fPilar;
+  const algum = MK.fAcoes.length || MK.fCanal || MK.fStatus || MK.fPilar || MK.fMeus;
   return `<div class="mk-filtros">
     <div class="mk-filtro-acoes">${usadas.map(a => `<button class="mk-fa ${MK.fAcoes.includes(a.id) ? 'on' : ''} ${MK.fAcoes.length && !MK.fAcoes.includes(a.id) ? 'apagada' : ''}" style="--cor:${a.cor || '#8a6d3b'}" onclick="CP.mk.fAcao('${a.id}')" title="${esc(a.nome)}"><span class="pt"></span>${esc(a.nome)}</button>`).join('')}
       ${D.posts.some(p => !p.acao_id) ? `<button class="mk-fa ${MK.fAcoes.includes('-') ? 'on' : ''} ${MK.fAcoes.length && !MK.fAcoes.includes('-') ? 'apagada' : ''}" style="--cor:#8a6d3b" onclick="CP.mk.fAcao('-')"><span class="pt"></span>Sem ação</button>` : ''}</div>
@@ -135,6 +137,7 @@ function barraFiltros(opcoes = {}) {
       <select onchange="CP.mk.fCanal(this.value)"><option value="">Todos os canais</option>${CANAIS_POST.map(([v, l]) => `<option value="${v}" ${MK.fCanal === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${opcoes.semStatus ? '' : `<select onchange="CP.mk.fStatus(this.value)"><option value="">Todas as situações</option>${STATUS_POST.map(([v, l]) => `<option value="${v}" ${MK.fStatus === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
       ${opcoes.semPilar || !D.pilares.length ? '' : `<select onchange="CP.mk.fPilar(this.value)"><option value="">Todos os pilares</option>${pilaresAtivos().map(x => `<option value="${x.id}" ${MK.fPilar === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}<option value="-" ${MK.fPilar === '-' ? 'selected' : ''}>Sem pilar</option></select>`}
+      <label class="mk-check"><input type="checkbox" ${MK.fMeus ? 'checked' : ''} onchange="CP.mk.fMeus()"> Só os meus (sou responsável)</label>
       ${algum ? `<button class="btn-link" onclick="CP.mk.limparFiltros()">Limpar filtros</button>` : ''}
     </div>
   </div>`;
@@ -143,7 +146,8 @@ mk.fAcao = id => { MK.fAcoes = MK.fAcoes.includes(id) ? MK.fAcoes.filter(x => x 
 mk.fCanal = v => { MK.fCanal = v; redesenharCorpo(); };
 mk.fStatus = v => { MK.fStatus = v; redesenharCorpo(); };
 mk.fPilar = v => { MK.fPilar = v; redesenharCorpo(); };
-mk.limparFiltros = () => { MK.fAcoes = []; MK.fCanal = ''; MK.fStatus = ''; MK.fPilar = ''; redesenharCorpo(); };
+mk.fMeus = () => { MK.fMeus = !MK.fMeus; redesenharCorpo(); };
+mk.limparFiltros = () => { MK.fAcoes = []; MK.fCanal = ''; MK.fStatus = ''; MK.fPilar = ''; MK.fMeus = false; redesenharCorpo(); };
 
 /* ============ cartão do post (calendário, semana, produção) ============ */
 function cartao(p, tam = 'p') {
@@ -156,7 +160,7 @@ function cartao(p, tam = 'p') {
       ondragstart="CP.mk.arrastar(event,'${p.id}')" ondragend="CP.mk.fimArrastar()" onclick="event.stopPropagation();CP.mk.post('${p.id}')"
       title="${esc(p.titulo)} · ${esc(nomeAcao(p))} · ${label(STATUS_POST, p.status)}">
     ${cp ? img(cp.thumb, 'pc-img', 'draggable="false"') : rf ? `<div class="pc-ref">${img(rf.thumb, 'pc-img', 'draggable="false"')}<span>referência</span></div>` : ''}
-    <div class="pc-top"><i class="ti ti-${ICONE_CANAL[p.canal] || 'dots'}"></i>${p.hora ? `<span>${esc(p.hora)}</span>` : ''}${tam === 'p' && D.imgs.some(x => x.post_id === p.id) ? '<i class="ti ti-photo" style="color:var(--text3)"></i>' : ''}<span class="pc-st">${label(STATUS_POST, p.status)}</span></div>
+    <div class="pc-top">${p.alterado_por ? `<span class="pc-av" title="Criado por ${esc(p.criado_por || '—')} · alterado por ${esc(p.alterado_por)} ${p.alterado_em ? quando(p.alterado_em) : ''}">${esc(iniciais(p.alterado_por))}</span>` : ''}<i class="ti ti-${ICONE_CANAL[p.canal] || 'dots'}"></i>${p.hora ? `<span>${esc(p.hora)}</span>` : ''}${tam === 'p' && D.imgs.some(x => x.post_id === p.id) ? '<i class="ti ti-photo" style="color:var(--text3)"></i>' : ''}<span class="pc-st">${label(STATUS_POST, p.status)}</span></div>
     <div class="pc-tit">${esc(p.titulo)}</div>
     ${tam !== 'p' && acao(p.acao_id) ? `<div class="pc-acao">${esc(acao(p.acao_id).nome)}</div>` : ''}
     ${tam !== 'p' && pilar(p.pilar_id) ? `<div class="pc-pilar" style="--pc:${pilar(p.pilar_id).cor}">${esc(pilar(p.pilar_id).nome)}</div>` : ''}
@@ -203,6 +207,7 @@ mk.soltar = async (e, campo, valor) => {
     p[campo] = novo;
     ordenar(); redesenharCorpo();
     const { error } = await sb.from('posts').update({ [campo]: novo }).eq('id', id);
+    if (!error) { p.alterado_por = S.membro?.nome; p.alterado_em = new Date().toISOString(); }
     if (error) { p[campo] = antes; toast('Não foi possível mover o post', true); }
     else {
       ultimoMov = { id, campo, antes };
@@ -634,7 +639,7 @@ function mural() {
         ${r.tipo === 'imagem' ? `<div class="mr-img" onclick="CP.mk.verRef('${r.id}')">${img(r.thumb)}</div>`
           : `<a class="mr-link" href="${esc(r.url)}" target="_blank" rel="noopener"><i class="ti ti-${/instagram/.test(r.url) ? 'brand-instagram' : /pinterest/.test(r.url) ? 'brand-pinterest' : /tiktok/.test(r.url) ? 'brand-tiktok' : 'link'}"></i><b>${esc(r.titulo || dominio(r.url))}</b><small>${esc(dominio(r.url))}</small></a>`}
         <div class="mr-rodape" onclick="CP.mk.verRef('${r.id}')">${r.nota ? `<div class="mr-nota">${esc(r.nota)}</div>` : ''}
-          <div class="mr-tags">${c ? `<span class="mr-cat" style="--cor:${c.cor}">${esc(c.nome)}</span>` : ''}<span class="is">${r.acao_id ? esc(acao(r.acao_id)?.nome || '') : 'geral'}</span></div></div>
+          <div class="mr-tags">${c ? `<span class="mr-cat" style="--cor:${c.cor}">${esc(c.nome)}</span>` : ''}<span class="is">${r.acao_id ? esc(acao(r.acao_id)?.nome || '') : 'geral'}${r.criado_por ? ' · por ' + esc(r.criado_por) : ''}</span></div></div>
       </div>`; }).join('') || `<div class="empty" style="column-span:all">${base.length ? 'Nenhuma referência neste filtro.' : 'Nenhuma referência esperando virar ideia.'} Arraste imagens para cá, cole com Ctrl+V ou cole um link no campo acima.</div>`}
     </div>`;
 }
@@ -729,7 +734,7 @@ mk.refIdeiaOk = async (id, abrir = false) => {
   if (!titulo) return toast('Escreva a ideia', true);
   const acaoId = $('ri-acao').value || null;
   const o = { titulo, acao_id: acaoId, canal: escolhido('ri-canal') || 'feed', pilar_id: escolhido('ri-pilar') || null, status: 'ideia', data: null,
-    roteiro: $('ri-rot').value.trim() || null, referencias: r.tipo === 'link' ? r.url : null,
+    roteiro: $('ri-rot').value.trim() || null, referencias: r.tipo === 'link' ? r.url : null, ref_por: r.criado_por || null,
     ref_path: r.tipo === 'imagem' ? r.path : null, ref_thumb: r.tipo === 'imagem' ? r.thumb : null };
   const n = await q(sb.from('posts').insert(o).select().single());
   D.posts.push(n);
@@ -846,10 +851,11 @@ function producao() {
 /* ============ ações: cartões, linha do tempo e comparação ============ */
 function telaAcoes() {
   if (!largo() && MK.acoesVista === 'linha') MK.acoesVista = 'cartoes';
+  if (!isAdmin() && MK.acoesVista === 'comparar') MK.acoesVista = 'cartoes';
   const VISTAS = [['cartoes', 'layout-grid', 'Cartões'], ['linha', 'timeline', 'Linha do tempo'], ['comparar', 'table', 'Comparar']];
   $('mk-corpo').innerHTML = `<div class="mk-topo"><div class="mk-per-tit">Ações de marketing</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <div class="seg">${VISTAS.filter(v => largo() || v[0] !== 'linha').map(([k, i, l]) => `<button class="${MK.acoesVista === k ? 'on' : ''}" onclick="CP.mk.acoesVista('${k}')"><i class="ti ti-${i}"></i> ${l}</button>`).join('')}</div>
+        <div class="seg">${VISTAS.filter(v => (largo() || v[0] !== 'linha') && (isAdmin() || v[0] !== 'comparar')).map(([k, i, l]) => `<button class="${MK.acoesVista === k ? 'on' : ''}" onclick="CP.mk.acoesVista('${k}')"><i class="ti ti-${i}"></i> ${l}</button>`).join('')}</div>
         <button class="btn-sec mk-btn-auto" onclick="CP.mk.editarAcao()"><i class="ti ti-plus"></i> Nova ação</button></div></div>
     <div id="mk-acoes-corpo"></div>`;
   ({ cartoes: cartoesAcoes, linha: linhaDoTempo, comparar: compararAcoes })[MK.acoesVista]();
@@ -877,7 +883,7 @@ function cartoesAcoes() {
           <div class="mk-acao-nums">
             <span><i class="ti ti-checkbox"></i> ${tf}/${t.length} tarefas${atrasadas ? ` <b style="color:var(--c5)">(${atrasadas} atrasada${atrasadas > 1 ? 's' : ''})</b>` : ''}</span>
             <span><i class="ti ti-photo"></i> ${pp}/${p.length} posts</span>
-            ${prev ? `<span><i class="ti ti-coin"></i> ${brl(prev)}</span>` : ''}
+            ${prev && isAdmin() ? `<span><i class="ti ti-coin"></i> ${brl(prev)}</span>` : ''}
           </div>
           ${t.length ? `<div class="prog" style="height:5px"><div class="pf" style="width:${tf / t.length * 100}%;background:var(--cor)"></div></div>` : ''}
           ${prox ? `<div class="is" style="margin-top:8px">Próximo post: ${diaSemana(prox.data)} ${dataBR(prox.data)} · ${esc(prox.titulo)}</div>` : ''}
@@ -1031,7 +1037,7 @@ mk.acaoAba = a => { MK.acaoAba = a; paginaAcao(); };
 function paginaAcao() {
   const a = acao(MK.acaoId);
   if (!a) { MK.acaoId = null; return desenhar(); }
-  const ABAS = [['geral', 'Visão geral'], ['tarefas', 'Tarefas'], ['posts', 'Posts'], ['orcamento', 'Orçamento']];
+  const ABAS = [['geral', 'Visão geral'], ['tarefas', 'Tarefas'], ['posts', 'Posts'], ...(isAdmin() ? [['orcamento', 'Orçamento']] : [])];
   $('mk-corpo').innerHTML = `
     <div class="mk-acao-topo" style="--cor:${a.cor || '#8a6d3b'}">
       <button class="iconbtn" onclick="CP.mk.voltar()" title="Voltar"><i class="ti ti-arrow-left"></i></button>
@@ -1043,11 +1049,11 @@ function paginaAcao() {
     ${largo() ? `<div class="mk-a3">
         <div class="mk-a3-col">${blocoBriefing(a)}</div>
         <div class="mk-a3-col"><div id="mk-a-posts"></div><div id="mk-a-tarefas"></div></div>
-        <div class="mk-a3-col"><div class="card mk-card" id="mk-result"></div>${blocoPostsAcao(a)}<div id="mk-a-orc"></div></div>
+        <div class="mk-a3-col"><div class="card mk-card" id="mk-result"></div>${blocoPostsAcao(a)}${isAdmin() ? '<div id="mk-a-orc"></div>' : ''}</div>
       </div>`
     : `<div class="tabs">${ABAS.map(([k, l]) => `<button class="chip ${MK.acaoAba === k ? 'on' : ''}" onclick="CP.mk.acaoAba('${k}')">${l}</button>`).join('')}</div>
     <div id="mk-acao"></div>`}`;
-  if (largo()) { acaoPosts(a); acaoTarefas(a); acaoOrcamento(a); resultadoAcao(a); }
+  if (largo()) { acaoPosts(a); acaoTarefas(a); if (isAdmin()) acaoOrcamento(a); resultadoAcao(a); }
   else ({ geral: acaoGeral, tarefas: acaoTarefas, posts: acaoPosts, orcamento: acaoOrcamento })[MK.acaoAba](a);
 }
 // onde cada parte da ação é desenhada: colunas no computador, abas no celular
@@ -1114,12 +1120,12 @@ function acaoGeral(a) {
   $('mk-acao').innerHTML = `${blocoBriefing(a)}
     <div class="card mk-card" id="mk-result"></div>
     ${blocoPostsAcao(a)}
-    <div class="card mk-card">
+    ${!isAdmin() ? '' : `<div class="card mk-card">
       <div class="card-title"><i class="ti ti-coin"></i> Orçamento</div>
       <div class="row"><span class="muted">Previsto</span><span>${brl(prev)}</span></div>
       <div class="row"><span class="muted">Gasto lançado no financeiro</span><span>${brl(gasto)}</span></div>
       ${prev ? `<div class="prog"><div class="pf" style="width:${Math.min(100, gasto / prev * 100)}%;background:${gasto > prev ? 'var(--c5)' : 'var(--c1)'}"></div></div>` : ''}
-    </div>`;
+    </div>`}`;
   resultadoAcao(a);
 }
 
@@ -1221,7 +1227,7 @@ mk.tarefa = id => {
     <div class="field"><label>Tarefa</label><input id="et-titulo" value="${esc(t.titulo)}"></div>
     <div class="r2">
       <div class="field"><label>Prazo</label><input id="et-prazo" type="date" value="${t.prazo || ''}"></div>
-      <div class="field"><label>Responsável</label><input id="et-resp" value="${esc(t.responsavel)}"></div>
+      <div class="field"><label>Responsável</label>${selResp('et-resp', t.responsavel)}</div>
     </div>
     <div class="field"><label>Situação</label><select id="et-status">${STATUS_TAREFA.map(([v, l]) => `<option value="${v}" ${t.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field"><label>Observações</label><textarea id="et-obs">${esc(t.obs)}</textarea></div>
@@ -1295,7 +1301,7 @@ mk.post = (id, acaoId, data) => {
     setTimeout(() => { if (!id) $('ep-titulo')?.focus(); }, 30);
   } else {
     abrirModal(formPost(id ? D.posts.find(x => x.id === id) : MK.novoPost, id, true));
-    if (MK.previa) mostrarPrevia();
+    aplicarModo();
   }
 };
 function painelPost() {
@@ -1303,7 +1309,7 @@ function painelPost() {
   const p = id ? D.posts.find(x => x.id === id) : MK.novoPost;
   if (!p) { mk.fecharPost(); return; }
   $('mk-painel').innerHTML = formPost(p, id, false);
-  if (MK.previa) mostrarPrevia();
+  aplicarModo();
 }
 mk.fecharPost = () => {
   MK.postAberto = null; MK.novoPost = null;
@@ -1317,9 +1323,11 @@ function formPost(p, id, modal) {
   const M = k => p[k] ?? '';
   return `<div class="mk-pform" style="--cor:${cor}">
     <h3><span>${id ? 'Post' : 'Novo post'}</span>
-      <span class="seg ep-modo"><button class="${MK.previa ? '' : 'on'}" onclick="CP.mk.modo(false)">Editar</button><button class="${MK.previa ? 'on' : ''}" onclick="CP.mk.modo(true)"><i class="ti ti-device-mobile"></i> Prévia</button></span>
+      <span class="seg ep-modo"><button class="${MK.previa || MK.hist ? '' : 'on'}" onclick="CP.mk.modo('e')">Editar</button><button class="${MK.previa ? 'on' : ''}" onclick="CP.mk.modo('p')"><i class="ti ti-device-mobile"></i> Prévia</button>${id ? `<button class="${MK.hist ? 'on' : ''}" onclick="CP.mk.modo('h')"><i class="ti ti-history"></i> Histórico</button>` : ''}</span>
       <button class="iconbtn x" onclick="CP.mk.fecharPost()" title="Fechar (Esc)"><i class="ti ti-x"></i></button></h3>
+    ${id ? `<div class="ep-autoria">${p.criado_por ? `Criado por <b>${esc(p.criado_por)}</b>` : 'Criado antes do histórico'}${p.alterado_por && p.alterado_em ? ` · última alteração por <b>${esc(p.alterado_por)}</b> ${quando(p.alterado_em)}` : ''}
     <div id="ep-previa" class="ep-previa" style="display:none"></div>
+    <div id="ep-hist" class="ep-hist" style="display:none"></div></div>` : ''}
     <div id="ep-edicao">
     ${D.modelos.length ? `<div class="field"><select id="ep-modelo" class="ep-modelo" onchange="CP.mk.usarModelo(this.value);this.value=''"><option value="">Começar a partir de um modelo…</option>${D.modelos.map(m => `<option value="${m.id}">${esc(m.nome)}${m.canal ? ' · ' + label(CANAIS_POST, m.canal) : ''}</option>`).join('')}</select></div>` : ''}
     <div class="field"><label>Título / ideia</label><input id="ep-titulo" value="${esc(p.titulo)}" onkeydown="if(event.key==='Enter')CP.mk.salvarPost('${id || ''}')"></div>
@@ -1340,7 +1348,7 @@ function formPost(p, id, modal) {
     <div class="field"><label>Legenda <span id="ep-cont" style="float:right;font-weight:400">${(p.legenda || '').length}/2200</span></label><textarea id="ep-legenda" style="min-height:${modal ? 110 : 150}px" oninput="document.getElementById('ep-cont').textContent=this.value.length+'/2200'">${esc(p.legenda)}</textarea></div>
     <div class="field"><label>Chamada final (CTA)</label><input id="ep-cta" value="${esc(p.cta)}" placeholder="Ex.: Entre na lista VIP pelo link da bio"></div>
     ${p.ref_thumb ? `<div class="field"><label>Referência</label>
-      <div class="ri-ref click" onclick="CP.mk.verRefPost('${id || ''}')">${img(p.ref_thumb)}<div><div class="is">Imagem que deu origem a esta ideia. Clique para ver grande.</div></div></div></div>` : ''}
+      <div class="ri-ref click" onclick="CP.mk.verRefPost('${id || ''}')">${img(p.ref_thumb)}<div><div class="is">Imagem que deu origem a esta ideia${p.ref_por ? `, adicionada por ${esc(p.ref_por)}` : ''}. Clique para ver grande.</div></div></div></div>` : ''}
     ${refs.length ? `<details class="ep-mural"><summary>Mural de referências da ação (${refs.length})</summary><div class="ep-mural-grade">${refs.map(r => r.tipo === 'imagem'
       ? `<a onclick="CP.mk.verRef('${r.id}')" title="${esc(r.nota || '')}">${img(r.thumb)}</a>`
       : `<a href="${esc(r.url)}" target="_blank" rel="noopener" class="ep-mural-link" title="${esc(r.url)}"><i class="ti ti-link"></i>${esc(r.titulo || dominio(r.url))}</a>`).join('')}</div></details>` : ''}
@@ -1354,7 +1362,7 @@ function formPost(p, id, modal) {
       <div class="hint" style="font-size:11px;color:var(--text3)">Copie do Instagram (Insights do post) uns dias depois de publicar. Vendas = quantas clientes disseram que vieram por este post.</div>
     </div>
     <div class="r2">
-      <div class="field"><label>Responsável</label><input id="ep-resp" value="${esc(p.responsavel)}"></div>
+      <div class="field"><label>Responsável</label>${selResp('ep-resp', p.responsavel)}</div>
       <div class="field"><label>Observação</label><input id="ep-obs" value="${esc(p.obs)}"></div>
     </div>
     </div>
@@ -1373,7 +1381,7 @@ function blocoImgs(id) {
       <div class="ep-img-acoes">${i > 0 ? `<button onclick="CP.mk.moverImg('${x.id}',-1)" title="Mover para a esquerda">‹</button>` : '<span></span>'}<button onclick="CP.mk.tirarImg('${x.id}')" title="Tirar imagem">×</button>${i < l.length - 1 ? `<button onclick="CP.mk.moverImg('${x.id}',1)" title="Mover para a direita">›</button>` : '<span></span>'}</div></div>`).join('')}
     <label class="ep-add" id="ep-add"><input type="file" accept="image/*" multiple hidden onchange="CP.mk.addImgs(this.files)"><i class="ti ti-photo-plus"></i><span>Adicionar</span></label>`;
 }
-const redesenharImgs = () => { const id = idAberto(); if ($('ep-imgs')) $('ep-imgs').innerHTML = blocoImgs(id); redesenharCorpo(); if (MK.previa) mostrarPrevia(); };
+const redesenharImgs = () => { const id = idAberto(); if ($('ep-imgs')) $('ep-imgs').innerHTML = blocoImgs(id); redesenharCorpo(); aplicarModo(); };
 mk.sobreArq = e => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); e.currentTarget.classList.add('alvo'); };
 mk.soltarArq = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); e.currentTarget.classList.remove('alvo'); mk.addImgs(e.dataTransfer.files); };
 mk.addImgs = async files => {
@@ -1427,17 +1435,68 @@ document.addEventListener('paste', e => {
 });
 
 // ----- prévia no formato do Instagram / WhatsApp
-mk.modo = previa => {
-  MK.previa = previa;
-  document.querySelectorAll('.ep-modo button').forEach((b, i) => b.classList.toggle('on', i === (previa ? 1 : 0)));
-  if (previa) mostrarPrevia();
-  else { $('ep-previa').style.display = 'none'; $('ep-edicao').style.display = ''; }
+mk.modo = m => {
+  if (m === 'h' && !idAberto()) m = 'e';
+  MK.previa = m === 'p'; MK.hist = m === 'h';
+  document.querySelectorAll('.ep-modo button').forEach((b, i) => b.classList.toggle('on', i === ({ e: 0, p: 1, h: 2 })[m]));
+  aplicarModo();
 };
+function aplicarModo() {
+  if (!$('ep-edicao')) return;
+  if (MK.previa) return mostrarPrevia();
+  if (MK.hist && idAberto()) return mostrarHistorico();
+  $('ep-previa').style.display = 'none'; $('ep-hist').style.display = 'none'; $('ep-edicao').style.display = '';
+}
+// quando: "hoje 16:40", "ontem 09:12", "19/12 16:40"
+function quando(ts) {
+  const d = new Date(ts), dia = d.toLocaleDateString('sv-SE'), hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return dia === hoje() ? `hoje ${hora}` : dia === somaDias(hoje(), -1) ? `ontem ${hora}` : `${dataBR(dia).slice(0, 5)} ${hora}`;
+}
+const CAMPO_NOME = { titulo: 'Título', acao_id: 'Ação', data: 'Data', hora: 'Horário', canal: 'Canal', status: 'Situação', pilar_id: 'Pilar', roteiro: 'Roteiro', legenda: 'Legenda', cta: 'CTA',
+  referencias: 'Links de referência', arquivos_link: 'Link das fotos', publicado_link: 'Link publicado', responsavel: 'Responsável', obs: 'Observação', ref_path: 'Imagem de referência', ref_thumb: null, ref_por: null, referencia_id: null,
+  m_alcance: 'Alcance', m_curtidas: 'Curtidas', m_comentarios: 'Comentários', m_salvamentos: 'Salvamentos', m_compartilhamentos: 'Compartilhamentos', m_mensagens: 'Mensagens', m_vendas: 'Vendas', m_data: null };
+function valorLegivel(k, v) {
+  if (v == null || v === '') return '—';
+  if (k === 'status') return label(STATUS_POST, v);
+  if (k === 'canal') return label(CANAIS_POST, v);
+  if (k === 'acao_id') return acao(v)?.nome || 'ação excluída';
+  if (k === 'pilar_id') return pilar(v)?.nome || 'pilar excluído';
+  if (k === 'data') return dataBR(v);
+  if (k === 'ref_path') return 'imagem';
+  return String(v);
+}
+async function mostrarHistorico() {
+  const id = idAberto(), el = $('ep-hist');
+  if (!el) return;
+  $('ep-previa').style.display = 'none'; $('ep-edicao').style.display = 'none'; el.style.display = '';
+  el.innerHTML = '<div class="loading" style="padding:16px">Carregando…</div>';
+  const l = await q(sb.from('historico').select('*').eq('post_id', id).order('em', { ascending: false }).limit(300));
+  if (idAberto() !== id || !$('ep-hist')) return;
+  const p = D.posts.find(x => x.id === id);
+  el.innerHTML = (p?.ref_por ? `<div class="hs-item"><div class="hs-cab"><b>${esc(p.ref_por)}</b> adicionou a referência que deu origem a esta ideia</div></div>` : '') +
+    (l.map(h => {
+      const campos = Object.entries(h.campos || {}).filter(([k]) => CAMPO_NOME[k] !== null);
+      const curtos = campos.filter(([k]) => !['roteiro', 'legenda', 'obs', 'referencias'].includes(k));
+      const longos = campos.filter(([k]) => ['roteiro', 'legenda', 'obs', 'referencias'].includes(k));
+      return `<div class="hs-item">
+        <div class="hs-cab"><span class="hs-av">${esc(iniciais(h.autor_nome))}</span><div><b>${esc(h.autor_nome || h.autor_email || 'alguém')}</b> ${esc(h.evento)}${campos.length ? ' ' + campos.map(([k]) => CAMPO_NOME[k] || k).join(', ') : ''}<div class="is">${quando(h.em)}</div></div></div>
+        ${curtos.map(([k, [a, b]]) => `<div class="hs-mud"><span>${CAMPO_NOME[k] || k}:</span> <s>${esc(valorLegivel(k, a))}</s> → <b>${esc(valorLegivel(k, b))}</b></div>`).join('')}
+        ${longos.map(([k, [a, b]]) => `<details class="hs-det"><summary>Ver ${(CAMPO_NOME[k] || k).toLowerCase()} antes e depois</summary><div class="hs-txt"><div><small>Antes</small>${esc(a || '—')}</div><div><small>Depois</small>${esc(b || '—')}</div></div></details>`).join('')}
+      </div>`;
+    }).join('') || '<div class="mk-vazio">Nenhuma alteração registrada ainda. O histórico começou em 19/12/2026.</div>');
+}
+// responsável = alguém da equipe do marketing (mantém um nome antigo digitado à mão)
+function selResp(elId, atual) {
+  const nomes = D.equipe.map(x => x.nome);
+  if (atual && !nomes.includes(atual)) nomes.push(atual);
+  return `<select id="${elId}"><option value="">Ninguém</option>${nomes.map(n => `<option value="${esc(n)}" ${n === atual ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+}
+const iniciais = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 function mostrarPrevia() {
   if (!$('ep-previa')) return;
   const p = { ...(idAberto() ? D.posts.find(x => x.id === idAberto()) : MK.novoPost), ...lerPost() };
   $('ep-previa').innerHTML = previaPost(p, imgsDe(idAberto()));
-  $('ep-previa').style.display = ''; $('ep-edicao').style.display = 'none';
+  $('ep-previa').style.display = ''; $('ep-edicao').style.display = 'none'; if ($('ep-hist')) $('ep-hist').style.display = 'none';
 }
 function previaPost(p, imgs) {
   const fotos = imgs.length ? imgs : [null];
@@ -1562,7 +1621,7 @@ function redesenharTudo() {
   const sc = $('scroll').scrollTop;
   desenhar();
   $('scroll').scrollTop = sc;
-  if (MK.previa) mostrarPrevia();
+  aplicarModo();
 }
 // grava o post do formulário e devolve o id (sem fechar nada)
 async function gravarPost(id) {
@@ -1572,7 +1631,7 @@ async function gravarPost(id) {
   const temMet = METRICAS.some(([k]) => o['m_' + k] != null);
   const mudouMet = METRICAS.some(([k]) => (o['m_' + k] ?? null) !== (antes?.['m_' + k] ?? null));
   if ($('em-alcance')) o.m_data = temMet ? (mudouMet ? hoje() : antes?.m_data || hoje()) : null;
-  if (id) { await q(sb.from('posts').update(o).eq('id', id)); Object.assign(antes, o); return id; }
+  if (id) { const n = await q(sb.from('posts').update(o).eq('id', id).select().single()); Object.assign(antes, n || o); return id; }
   const n = await q(sb.from('posts').insert(o).select().single());
   D.posts.push(n);
   MK.postAberto = n.id; MK.novoPost = null;
