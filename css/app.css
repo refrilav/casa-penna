@@ -173,7 +173,7 @@ table.tx input{background:var(--surface2);border:1px solid var(--border2);border
 @media(min-width:700px){.cal-dia{min-height:96px;padding:5px}.cal-post{font-size:11px}}
 
 /* ================= Marketing (pensado para computador, funciona no celular) ================= */
-.st-ideia{--st:var(--text3)}.st-roteiro{--st:var(--c3)}.st-producao{--st:var(--c4)}.st-agendado{--st:var(--c1)}.st-publicado{--st:var(--c2)}
+.st-ideia{--st:var(--text3)}.st-roteiro{--st:var(--c3)}.st-captacao{--st:var(--c4)}.st-edicao{--st:#b0487a}.st-design{--st:#7a4fa0}.st-agendado{--st:var(--c1)}.st-publicado{--st:var(--c2)}
 .mk-wrap{display:block}
 .mk-side{display:flex;gap:6px;padding:0 16px 12px;overflow-x:auto;scrollbar-width:none}
 .mk-side::-webkit-scrollbar{display:none}
@@ -299,7 +299,7 @@ body.arrastando [ondrop]{transition:background .1s}
 .mk-ico i{font-size:19px}
 
 /* produção */
-.mk-kanban{display:grid;grid-template-columns:repeat(5,minmax(230px,1fr));gap:10px;overflow-x:auto;padding:0 16px 4px}
+.mk-kanban{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(230px,1fr));gap:10px;overflow-x:auto;padding:0 16px 4px}
 .mk-col{background:var(--surface2);border-radius:12px;padding:10px;min-height:55vh;border-top:4px solid var(--st)}
 .mk-col-cab{display:flex;align-items:center;gap:7px;margin-bottom:6px}
 .mk-col-cab > i{width:10px;height:10px;border-radius:50%;background:var(--st)}
@@ -334,7 +334,7 @@ body.arrastando [ondrop]{transition:background .1s}
   .com-painel .mk-menu span,.com-painel .mk-menu em,.com-painel .mk-side-tit,.com-painel .mk-side-dica,.com-painel .mk-side-novo span{display:none!important}
   .com-painel .mk-side-novo{padding:12px 0}
   .com-painel .mk-cal-area{grid-template-columns:minmax(0,1fr) 190px}
-  .com-painel .mk-kanban{grid-template-columns:repeat(5,minmax(170px,1fr))}
+  .com-painel .mk-kanban{grid-template-columns:repeat(var(--cols,5),minmax(170px,1fr))}
   .mk-side{flex-direction:column;position:sticky;top:0;padding:4px 10px 16px 16px;overflow:visible;gap:4px}
   .mk-side-tit{display:block;font-family:'Lora',serif;font-size:20px;font-weight:600;padding:0 8px 10px}
   .mk-side-dica{display:block;padding:10px 8px 0;line-height:1.5}
@@ -355,7 +355,7 @@ body.arrastando [ondrop]{transition:background .1s}
   .mk-mes-cab,.mk-mes-linha{grid-template-columns:repeat(7,minmax(0,1fr)) 40px}
   .mk-dia{min-height:132px;padding:6px}
   .mk-sdia{min-height:calc(100vh - 290px)}
-  .mk-kanban{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .mk-kanban{grid-template-columns:repeat(var(--cols,5),minmax(165px,1fr))}
   .mk-col{min-height:calc(100vh - 250px)}
   .mk-painel{display:block;position:sticky;top:0;max-height:calc(100vh - 150px);overflow-y:auto;background:var(--bg);border-left:1px solid var(--border);padding:4px 18px 24px}
   .mk-pform h3{display:flex;align-items:center;justify-content:space-between;font-family:'Lora',serif;font-size:18px;margin-bottom:12px;position:sticky;top:-4px;background:var(--bg);padding:8px 0 8px 10px;z-index:2}

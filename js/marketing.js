@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=25';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=25';
-import { S, CP } from './state.js?v=25';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=25';
+import { sb, TIPOS_ACAO } from './config.js?v=26';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=26';
+import { S, CP } from './state.js?v=26';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=26';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -22,11 +22,11 @@ const MK = {
 const D = { tarefas: [], posts: [], orc: [], forn: [], gastos: [], pilares: [], vendas: null, imgs: [], refs: [], modelos: [], refCats: [] };
 
 const CANAIS_POST = [['feed', 'Feed'], ['reels', 'Reels'], ['carrossel', 'Carrossel'], ['stories', 'Stories'], ['whatsapp', 'WhatsApp'], ['presencial', 'Presencial'], ['outro', 'Outro']];
-const STATUS_POST = [['ideia', 'Ideia'], ['roteiro', 'Roteiro'], ['producao', 'Produção'], ['agendado', 'Agendado'], ['publicado', 'Publicado']];
+const STATUS_POST = [['ideia', 'Ideia'], ['roteiro', 'Roteiro'], ['captacao', 'Captação'], ['edicao', 'Edição mídia'], ['design', 'Design'], ['agendado', 'Agendado'], ['publicado', 'Publicado']];
 const STATUS_ACAO = [['planejada', 'Planejada'], ['em_andamento', 'Em andamento'], ['concluida', 'Concluída'], ['cancelada', 'Cancelada']];
 const STATUS_TAREFA = [['a_fazer', 'A fazer'], ['fazendo', 'Fazendo'], ['feito', 'Feito']];
 const STATUS_ORC = [['previsto', 'Previsto'], ['contratado', 'Contratado'], ['pago', 'Pago'], ['cancelado', 'Cancelado']];
-const COR_POST = { ideia: 'bgr', roteiro: 'bb', producao: 'ba', agendado: 'bp', publicado: 'bg' };
+const COR_POST = { ideia: 'bgr', roteiro: 'bb', captacao: 'ba', edicao: 'ba', design: 'ba', agendado: 'bp', publicado: 'bg' };
 const COR_ACAO = { planejada: 'bgr', em_andamento: 'bb', concluida: 'bg', cancelada: 'br' };
 const ICONE_CANAL = { feed: 'photo', reels: 'movie', carrossel: 'layout-cards', stories: 'circle-dashed', whatsapp: 'brand-whatsapp', presencial: 'users', outro: 'dots' };
 const PALETA = ['#8a2433', '#2f6f8f', '#c07a1c', '#4f7d3a', '#7a4fa0', '#c0504d', '#1f8a7a', '#a0612f', '#5a6fb0', '#b0487a', '#6b7d2a', '#8a6d3b'];
@@ -869,7 +869,7 @@ function producao() {
     <div class="mk-topo"><div class="mk-per-tit">Produção dos posts</div>
       <div class="mk-resumo" style="margin:0">${atras ? `<span class="alerta"><b>${atras}</b> atrasado${atras > 1 ? 's' : ''}</span>` : ''}${perto ? `<span class="aviso"><b>${perto}</b> sai${perto > 1 ? 'em' : ''} em até 3 dias e ainda não está pronto</span>` : ''}</div></div>
     ${barraFiltros({ semStatus: true })}
-    <div class="mk-kanban">${STATUS_POST.map(([st, l]) => {
+    <div class="mk-kanban" style="--cols:${STATUS_POST.length}">${STATUS_POST.map(([st, l]) => {
       const col = ordemCol(ps.filter(p => p.status === st));
       const lim = st === 'publicado' ? 30 : 999;
       return `<div class="mk-col st-${st}" ${alvo('status', st)}>

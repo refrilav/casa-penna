@@ -1,4 +1,4 @@
-import { sb } from './config.js?v=25';
+import { sb } from './config.js?v=26';
 
 // imagens do marketing: guardadas reduzidas num espaço privado do Supabase.
 // Cada imagem vira dois arquivos: a grande (até 1440 px) e a miniatura (até 480 px).
