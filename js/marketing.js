@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=28';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=28';
-import { S, CP, isAdmin } from './state.js?v=28';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=28';
+import { sb, TIPOS_ACAO } from './config.js?v=29';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=29';
+import { S, CP, isAdmin } from './state.js?v=29';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=29';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -15,6 +15,7 @@ const MK = {
   fAcoes: [], fCanal: '', fStatus: '', fPilar: '',
   acoesVista: ls('cp-acoes-vista', 'cartoes'), ano: null, mostrarConcluidas: false,
   cmpOrdem: 'inicio', cmpDesc: false,
+  calTarefas: ls('cp-cal-tarefas', '') === '1',
   refAcao: '', refCat: '', resPeriodo: '90', resOrdem: 'eng', resDesc: true, previa: false,
   postAberto: null,          // id do post no painel lateral ('novo' para um post novo)
   novoPost: null,            // dados iniciais do post novo
@@ -94,7 +95,7 @@ function desenhar() {
   const nAtras = visiveis.filter(atrasado).length;
   const nSemData = visiveis.filter(p => !p.data).length;
   const nHoje = visiveis.filter(p => p.data === hj).length;
-  const tAtras = D.tarefas.filter(t => t.status !== 'feito' && t.prazo && t.prazo < hj && acao(t.acao_id)).length;
+  const tAtras = D.tarefas.filter(t => t.status !== 'feito' && t.prazo && t.prazo < hj && tarefaOk(t)).length;
   const badge = { calendario: nHoje ? `${nHoje} hoje` : '', producao: nAtras ? `${nAtras} atrasado${nAtras > 1 ? 's' : ''}` : '', tarefas: tAtras ? `${tAtras} atrasada${tAtras > 1 ? 's' : ''}` : '' };
   $('view').innerHTML = `<div class="mk-wrap ${MK.postAberto && largo() ? 'com-painel' : ''}">
     <aside class="mk-side">
@@ -253,6 +254,7 @@ function calendario() {
         <button class="iconbtn" onclick="CP.mk.per(1)" title="Próximo (→)"><i class="ti ti-chevron-right"></i></button>
         <button class="btn-link" onclick="CP.mk.hoje()">Hoje</button>
       </div>
+      <label class="mk-check"><input type="checkbox" ${MK.calTarefas ? 'checked' : ''} onchange="CP.mk.tgCalTarefas()"> Mostrar tarefas</label>
       <div class="seg">${VISTAS.filter(v => largo() || v[0] !== 'canal').map(([k, i, l]) => `<button class="${MK.vista === k ? 'on' : ''}" onclick="CP.mk.vista('${k}')"><i class="ti ti-${i}"></i> ${l}</button>`).join('')}</div>
     </div>
     ${barraFiltros()}
@@ -330,6 +332,7 @@ function vistaMes() {
             <div class="mk-dia-num"><span>${Number(d.slice(8))}</span>${doDia.length >= 3 ? `<em title="Muitos posts no mesmo dia">${doDia.length}</em>` : ''}<button class="mk-dia-add" onclick="event.stopPropagation();CP.mk.post(null,null,'${d}')" title="Novo post neste dia"><i class="ti ti-plus"></i></button></div>
             ${doDia.slice(0, max).map(p => cartao(p, 'p')).join('')}
             ${doDia.length > max ? `<button class="mk-mais" onclick="CP.mk.verDia('${d}')">+${doDia.length - max} post${doDia.length - max > 1 ? 's' : ''}</button>` : ''}
+            ${chipsTarefas(d)}
           </div>`;
         }).join('')}${largo() ? `<div class="mk-sem-n ${nSem < 3 ? 'pouco' : ''}" title="Posts nesta semana">${nSem}</div>` : ''}</div>`;
       }).join('')}
@@ -337,6 +340,12 @@ function vistaMes() {
     <div class="is mk-legenda">${STATUS_POST.map(([v, l]) => `<span class="mk-leg st-${v}"><i></i>${l}</span>`).join('')}
       <span class="mk-so-largo">· Arraste para mudar o dia · Ctrl + arrastar duplica · duplo clique no dia cria post</span></div>`;
 }
+// tarefas com prazo no dia, mostradas no calendário de posts (opcional)
+function chipsTarefas(d) {
+  if (!MK.calTarefas) return '';
+  return D.tarefas.filter(t => t.prazo === d && tarefaOk(t)).map(t => `<div class="tk-chip ${t.status === 'feito' ? 'feito' : ''} ${prazoClasse(t)}" style="--cor:${acao(t.acao_id)?.cor || 'var(--border2)'}" onclick="event.stopPropagation();CP.mk.tarefa('${t.id}')" title="Tarefa: ${esc(t.titulo)}${t.responsavel ? ' · ' + esc(t.responsavel) : ''}"><i class="ti ti-${t.status === 'feito' ? 'circle-check' : 'checkbox'}"></i>${esc(t.titulo)}</div>`).join('');
+}
+mk.tgCalTarefas = () => { MK.calTarefas = !MK.calTarefas; lsSet('cp-cal-tarefas', MK.calTarefas ? '1' : ''); calendario(); };
 mk.verDia = d => { MK.vista = 'semana'; MK.semana = inicioSemana(d); lsSet('cp-cal-vista', 'semana'); calendario(); };
 
 function vistaSemana() {
@@ -352,6 +361,7 @@ function vistaSemana() {
       return `<div class="mk-sdia${d === hj ? ' hoje' : ''}${d < hj ? ' passado' : ''}" ${alvo('data', d)} ondblclick="CP.mk.post(null,null,'${d}')">
         <div class="mk-sdia-cab"><span>${diaSemana(d)}</span><b>${Number(d.slice(8))}</b><button class="mk-dia-add" onclick="CP.mk.post(null,null,'${d}')" title="Novo post neste dia"><i class="ti ti-plus"></i></button></div>
         ${doDia.map(p => cartao(p, 'g')).join('') || '<div class="mk-vazio">sem post</div>'}
+        ${chipsTarefas(d)}
       </div>`;
     }).join('')}</div>`;
 }
@@ -570,7 +580,7 @@ function telaSemana() {
   const deHoje = ps.filter(p => p.data === hj), deAmanha = ps.filter(p => p.data === am);
   const atras = ps.filter(atrasado).sort((a, b) => a.data < b.data ? -1 : 1);
   const semMet = ps.filter(p => p.status === 'publicado' && p.data && p.data <= somaDias(hj, -2) && p.m_alcance == null && ['feed', 'reels', 'carrossel', 'stories'].includes(p.canal));
-  const tAbertas = D.tarefas.filter(t => t.status !== 'feito' && acao(t.acao_id));
+  const tAbertas = D.tarefas.filter(t => t.status !== 'feito' && tarefaOk(t));
   const tAtras = tAbertas.filter(t => t.prazo && t.prazo < hj), tSemana = tAbertas.filter(t => t.prazo && t.prazo >= hj && t.prazo <= fim7);
   const andamento = acoesMkt().filter(a => a.status === 'em_andamento' || (a.inicio && a.inicio <= hj && (a.fim || a.inicio) >= hj && a.status !== 'cancelada'));
   const proximas = acoesMkt().filter(a => a.inicio && a.inicio > hj && a.status !== 'cancelada' && !andamento.includes(a)).sort((a, b) => a.inicio < b.inicio ? -1 : 1).slice(0, 3);
@@ -1184,7 +1194,8 @@ function linhaTarefa(t, mostrarAcao = false) {
     <button class="delbtn" style="color:${feito ? 'var(--c2)' : 'var(--text3)'};font-size:22px" onclick="CP.mk.tgTarefa('${t.id}')"><i class="ti ti-${feito ? 'circle-check-filled' : t.status === 'fazendo' ? 'progress' : 'circle'}"></i></button>
     <div class="im" style="cursor:pointer" onclick="CP.mk.tarefa('${t.id}')">
       <div class="in" style="white-space:normal;${feito ? 'text-decoration:line-through;color:var(--text3)' : ''}">${esc(t.titulo)}</div>
-      <div class="is">${mostrarAcao ? `<span class="mk-pt" style="--cor:${corAcao(t.acao_id)}"></span>${esc(acao(t.acao_id)?.nome || '')} · ` : ''}${t.prazo ? `<span style="${atr ? 'color:var(--c5);font-weight:600' : ''}">${atr ? 'atrasada · ' : ''}${dataBR(t.prazo)}</span>` : 'sem prazo'}${t.responsavel ? ' · ' + esc(t.responsavel) : ''}${t.status === 'fazendo' ? ' · <span class="badge bb">fazendo</span>' : ''}</div>
+      <div class="is">${mostrarAcao && acao(t.acao_id) ? `<span class="mk-pt" style="--cor:${corAcao(t.acao_id)}"></span>${esc(acao(t.acao_id).nome)} · ` : ''}${t.prazo ? `<span style="${atr ? 'color:var(--c5);font-weight:600' : ''}">${atr ? 'atrasada · ' : ''}${dataBR(t.prazo)}</span>` : 'sem prazo'}${t.responsavel ? ' · ' + esc(t.responsavel) : ''}${t.status === 'fazendo' ? ' · <span class="badge bb">fazendo</span>' : ''}</div>
+      ${obsT(t)}
     </div></div>`;
 }
 function acaoTarefas(a) {
@@ -1213,18 +1224,27 @@ mk.addTarefa = async () => {
   acaoTarefas(acao(MK.acaoId));
   $('nt-titulo').focus();
 };
-const redesenharTarefas = () => MK.acaoId ? acaoTarefas(acao(MK.acaoId)) : todasTarefas();
+const redesenharTarefas = () => {
+  if (MK.acaoId) return acaoTarefas(acao(MK.acaoId));
+  if (MK.aba === 'tarefas') return todasTarefas();
+  redesenharCorpo();
+};
+const salvarT = async (id, o) => {
+  const t = D.tarefas.find(x => x.id === id);
+  const n = await q(sb.from('acao_tarefas').update(o).eq('id', id).select().single());
+  Object.assign(t, n || o);
+  return t;
+};
 mk.tgTarefa = async id => {
   const t = D.tarefas.find(x => x.id === id);
-  const st = t.status === 'feito' ? 'a_fazer' : 'feito';
-  await q(sb.from('acao_tarefas').update({ status: st }).eq('id', id));
-  t.status = st;
+  await salvarT(id, { status: t.status === 'feito' ? 'a_fazer' : 'feito' });
   redesenharTarefas();
 };
 mk.tarefa = id => {
   const t = D.tarefas.find(x => x.id === id);
   abrirModal(`<h3>Tarefa<button class="iconbtn x" onclick="CP.fecharModal()"><i class="ti ti-x"></i></button></h3>
     <div class="field"><label>Tarefa</label><input id="et-titulo" value="${esc(t.titulo)}"></div>
+    <div class="field"><label>Ação</label><select id="et-acao">${optSemAcao(t.acao_id)}${acoesMkt().map(a => `<option value="${a.id}" ${t.acao_id === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></div>
     <div class="r2">
       <div class="field"><label>Prazo</label><input id="et-prazo" type="date" value="${t.prazo || ''}"></div>
       <div class="field"><label>Responsável</label>${selResp('et-resp', t.responsavel)}</div>
@@ -1235,10 +1255,9 @@ mk.tarefa = id => {
     <button class="btn-danger" onclick="CP.mk.apagarTarefa('${id}')">Excluir tarefa</button></div>`);
 };
 mk.salvarTarefa = async id => {
-  const o = { titulo: $('et-titulo').value.trim(), prazo: $('et-prazo').value || null, responsavel: $('et-resp').value.trim() || null, status: $('et-status').value, obs: $('et-obs').value.trim() || null };
+  const o = { titulo: $('et-titulo').value.trim(), acao_id: $('et-acao').value || null, prazo: $('et-prazo').value || null, responsavel: $('et-resp').value.trim() || null, status: $('et-status').value, obs: $('et-obs').value.trim() || null };
   if (!o.titulo) return toast('Informe a tarefa', true);
-  await q(sb.from('acao_tarefas').update(o).eq('id', id));
-  Object.assign(D.tarefas.find(x => x.id === id), o);
+  await salvarT(id, o);
   fecharModal(); redesenharTarefas();
 };
 mk.apagarTarefa = async id => {
@@ -1247,17 +1266,201 @@ mk.apagarTarefa = async id => {
   D.tarefas = D.tarefas.filter(x => x.id !== id);
   fecharModal(); redesenharTarefas();
 };
+
+// observação escrita direto no cartão, sem abrir a tarefa
+mk.tObsTecla = e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
+  if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.textContent = e.currentTarget.dataset.orig; e.currentTarget.blur(); }
+};
+mk.tObs = async (id, el) => {
+  const card = el.closest('[draggable]');
+  if (card) card.draggable = true;
+  const v = el.innerText.replace(/\n{3,}/g, '\n\n').trim();
+  const t = D.tarefas.find(x => x.id === id);
+  if (!t || v === (t.obs || '')) { el.textContent = t?.obs || ''; return; }
+  el.dataset.orig = v;
+  await salvarT(id, { obs: v || null });
+  toast('Observação salva');
+};
+const obsT = t => `<div class="tc-obs" contenteditable="true" spellcheck="true" data-ph="+ observação" data-orig="${esc(t.obs || '')}"
+    onclick="event.stopPropagation()" onfocus="const c=this.closest('[draggable]');if(c)c.draggable=false"
+    onkeydown="CP.mk.tObsTecla(event)" onblur="CP.mk.tObs('${t.id}',this)">${esc(t.obs || '')}</div>`;
+
+/* ============ tarefas: quadro, agenda e por pessoa ============ */
+const TV = { vista: ls('cp-tar-vista', 'quadro'), fAcao: '', fResp: '', soMinhas: false, agModo: 'semana', agSemana: inicioSemana(hoje()), agMes: hoje().slice(0, 7) };
+const tarefaOk = t => !t.acao_id || !!acao(t.acao_id);
+const tarefasVisiveis = () => D.tarefas.filter(t => tarefaOk(t)
+  && (!TV.fAcao || (TV.fAcao === '-' ? !t.acao_id : t.acao_id === TV.fAcao))
+  && (!TV.fResp || (TV.fResp === '-' ? !t.responsavel : t.responsavel === TV.fResp))
+  && (!TV.soMinhas || t.responsavel === S.membro?.nome));
+const prazoClasse = t => t.status === 'feito' || !t.prazo ? '' : t.prazo < hoje() ? 'atras' : t.prazo <= somaDias(hoje(), 3) ? 'perto' : '';
+const ordemT = (a, b) => (a.prazo || '9999') < (b.prazo || '9999') ? -1 : (a.prazo || '9999') > (b.prazo || '9999') ? 1 : (a.created_at || '') < (b.created_at || '') ? -1 : 1;
+
+function cartaoT(t, compacto = false) {
+  const a = acao(t.acao_id), pc = prazoClasse(t), feito = t.status === 'feito';
+  return `<div class="tc ${pc} ${feito ? 'feito' : ''} ${compacto ? 'tc-c' : ''}" style="--cor:${a?.cor || 'var(--border2)'}" draggable="true"
+      ondragstart="CP.mk.arrastarT(event,'${t.id}')" ondragend="CP.mk.fimArrastar()" onclick="CP.mk.tarefa('${t.id}')">
+    <div class="tc-top">
+      <button class="tc-check" onclick="event.stopPropagation();CP.mk.tgTarefa('${t.id}')" title="${feito ? 'Desmarcar' : 'Marcar como feita'}"><i class="ti ti-${feito ? 'circle-check-filled' : t.status === 'fazendo' ? 'progress' : 'circle'}"></i></button>
+      <div class="tc-tit">${esc(t.titulo)}</div>
+      ${t.responsavel ? `<span class="pc-av" title="${esc(t.responsavel)}">${esc(iniciais(t.responsavel))}</span>` : ''}
+    </div>
+    <div class="tc-info">${a ? `<span class="tc-acao">${esc(a.nome)}</span>` : ''}${t.prazo && !compacto ? `<span class="tc-prazo ${pc}">${pc === 'atras' ? 'atrasada · ' : ''}${diaSemana(t.prazo)} ${dataBR(t.prazo).slice(0, 5)}</span>` : ''}${!t.prazo && !compacto ? '<span class="tc-prazo">sem prazo</span>' : ''}</div>
+    ${obsT(t)}
+  </div>`;
+}
+
+let arrastandoT = null;
+mk.arrastarT = (e, id) => {
+  arrastandoT = id; arrastando = null;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', 't:' + id);
+  document.body.classList.add('arrastando');
+};
+mk.sobreT = e => { if (!arrastandoT) return; e.preventDefault(); e.currentTarget.classList.add('alvo'); };
+mk.soltarT = async (e, campo, valor) => {
+  e.preventDefault();
+  const id = arrastandoT;
+  arrastandoT = null; mk.fimArrastar();
+  const t = D.tarefas.find(x => x.id === id);
+  if (!t) return;
+  const novo = valor || null;
+  if ((t[campo] || null) === novo) return;
+  const antes = t[campo];
+  t[campo] = novo; redesenharTarefas();
+  const { error } = await sb.from('acao_tarefas').update({ [campo]: novo }).eq('id', id);
+  if (error) { t[campo] = antes; redesenharTarefas(); return toast('Não foi possível mover a tarefa', true); }
+  if (campo === 'status') t.concluida_em = novo === 'feito' ? new Date().toISOString() : null;
+  toast(campo === 'prazo' ? (novo ? `Prazo: ${diaSemana(novo)} ${dataBR(novo)}` : 'Tarefa sem prazo') : campo === 'responsavel' ? (novo ? `Agora com ${novo}` : 'Sem responsável') : `Agora em ${label(STATUS_TAREFA, novo)}`);
+  redesenharTarefas();
+};
+const alvoT = (campo, valor) => `ondragover="CP.mk.sobreT(event)" ondragleave="CP.mk.sai(event)" ondrop="CP.mk.soltarT(event,'${campo}','${esc(valor)}')"`;
+// criar tarefa direto numa coluna (já com a situação, o prazo ou a pessoa daquela coluna)
+mk.novaT = async (el, campo, valor) => {
+  const titulo = el.value.trim();
+  if (!titulo) return;
+  const o = { titulo, status: 'a_fazer', acao_id: TV.fAcao && TV.fAcao !== '-' ? TV.fAcao : null, responsavel: TV.soMinhas ? S.membro?.nome || null : (TV.fResp && TV.fResp !== '-' ? TV.fResp : null) };
+  if (campo) o[campo] = valor || null;
+  el.disabled = true;
+  D.tarefas.push(await q(sb.from('acao_tarefas').insert(o).select().single()));
+  todasTarefas();
+  const cols = [...document.querySelectorAll('.tk-nova')];
+  (cols.find(x => x.dataset.k === `${campo}:${valor}`) || cols[0])?.focus();
+};
+const novaT = (campo, valor, ph = '+ Nova tarefa (Enter)') => `<input class="inp mk-ideia tk-nova" data-k="${campo}:${esc(valor)}" placeholder="${ph}" onkeydown="if(event.key==='Enter')CP.mk.novaT(this,'${campo}','${esc(valor)}')">`;
+
 function todasTarefas() {
-  const ab = D.tarefas.filter(t => t.status !== 'feito' && acao(t.acao_id));
-  const hj = hoje(), em7 = somaDias(hj, 7);
-  const grupos = [
-    ['Atrasadas', ab.filter(t => t.prazo && t.prazo < hj)],
-    ['Próximos 7 dias', ab.filter(t => t.prazo && t.prazo >= hj && t.prazo <= em7)],
-    ['Depois', ab.filter(t => t.prazo && t.prazo > em7)],
-    ['Sem prazo', ab.filter(t => !t.prazo)],
-  ].filter(([, l]) => l.length);
-  $('mk-corpo').innerHTML = `<div class="mk-topo"><div class="mk-per-tit">Tarefas em aberto</div></div>` + (grupos.length ? `<div class="mk-duas">${grupos.map(([g, l]) => `<div class="card mk-card"><div class="card-title" ${g === 'Atrasadas' ? 'style="color:var(--c5)"' : ''}>${g} (${l.length})</div>${l.map(t => linhaTarefa(t, true)).join('')}</div>`).join('')}</div>`
-    : '<div class="card mk-card"><div class="empty">Nenhuma tarefa em aberto.</div></div>');
+  if (!largo() && TV.vista === 'agenda') TV.agModo = 'lista';
+  const ts = tarefasVisiveis(), hj = hoje(), em7 = somaDias(hj, 7);
+  const abertas = ts.filter(t => t.status !== 'feito');
+  const atras = abertas.filter(t => t.prazo && t.prazo < hj).length;
+  const semana = abertas.filter(t => t.prazo && t.prazo >= hj && t.prazo <= em7).length;
+  const fazendo = abertas.filter(t => t.status === 'fazendo').length;
+  const feitas7 = ts.filter(t => t.status === 'feito' && t.concluida_em && t.concluida_em.slice(0, 10) >= somaDias(hj, -7)).length;
+  const porPessoa = D.equipe.map(p => ({ nome: p.nome, n: abertas.filter(t => t.responsavel === p.nome).length })).filter(x => x.n);
+  const VISTAS = [['quadro', 'layout-kanban', 'Quadro'], ['agenda', 'calendar-week', 'Agenda'], ['pessoa', 'users', 'Por pessoa']];
+  const acoesComT = acoesMkt().filter(a => D.tarefas.some(t => t.acao_id === a.id));
+  $('mk-corpo').innerHTML = `
+    <div class="mk-topo"><div class="mk-per-tit">Tarefas</div>
+      <div class="seg">${VISTAS.map(([k, i, l]) => `<button class="${TV.vista === k ? 'on' : ''}" onclick="CP.mk.tVista('${k}')"><i class="ti ti-${i}"></i> ${l}</button>`).join('')}</div></div>
+    <div class="tk-nums mk-sec">
+      <div class="tk-num ${atras ? 'alerta' : ''}" onclick="CP.mk.tVista('quadro')"><b>${atras}</b><span>atrasada${atras === 1 ? '' : 's'}</span></div>
+      <div class="tk-num"><b>${semana}</b><span>vencem em 7 dias</span></div>
+      <div class="tk-num"><b>${fazendo}</b><span>em andamento</span></div>
+      <div class="tk-num ok"><b>${feitas7}</b><span>feitas nos últimos 7 dias</span></div>
+      ${porPessoa.map(p => `<div class="tk-num pessoa" onclick="CP.mk.tResp('${esc(p.nome)}')"><span class="pc-av">${esc(iniciais(p.nome))}</span><b>${p.n}</b><span>com ${esc(p.nome.split(' ')[0])}</span></div>`).join('')}
+    </div>
+    <div class="mk-filtros"><div class="mk-filtro-sel">
+      <select onchange="CP.mk.tAcao(this.value)"><option value="">Todas as ações</option><option value="-" ${TV.fAcao === '-' ? 'selected' : ''}>Sem ação</option>${acoesComT.map(a => `<option value="${a.id}" ${TV.fAcao === a.id ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select>
+      <select onchange="CP.mk.tResp(this.value)"><option value="">Todas as pessoas</option>${D.equipe.map(p => `<option value="${esc(p.nome)}" ${TV.fResp === p.nome ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}<option value="-" ${TV.fResp === '-' ? 'selected' : ''}>Sem responsável</option></select>
+      <label class="mk-check"><input type="checkbox" ${TV.soMinhas ? 'checked' : ''} onchange="CP.mk.tMinhas()"> Só as minhas</label>
+      ${TV.fAcao || TV.fResp || TV.soMinhas ? `<button class="btn-link" onclick="CP.mk.tLimpar()">Limpar filtros</button>` : ''}
+    </div></div>
+    <div id="tk-corpo"></div>
+    <div class="is mk-legenda mk-sec">Arraste os cartões para mudar ${TV.vista === 'quadro' ? 'a situação' : TV.vista === 'agenda' ? 'o prazo' : 'a responsável'}. Clique na linha "+ observação" para escrever direto no cartão (Enter salva, Shift+Enter quebra linha). Vermelho = atrasada · amarelo = vence em até 3 dias.</div>`;
+  ({ quadro: tkQuadro, agenda: tkAgenda, pessoa: tkPessoa })[TV.vista](ts);
+  // mantém o contador do menu em dia
+  const bt = document.querySelector('.mk-menu[onclick*="\'tarefas\'"]');
+  if (bt) {
+    const n = D.tarefas.filter(t => t.status !== 'feito' && t.prazo && t.prazo < hoje() && tarefaOk(t)).length;
+    bt.querySelector('em')?.remove();
+    if (n) bt.insertAdjacentHTML('beforeend', `<em class="alerta">${n} atrasada${n > 1 ? 's' : ''}</em>`);
+  }
+}
+mk.tVista = v => { TV.vista = v; lsSet('cp-tar-vista', v); todasTarefas(); };
+mk.tAcao = v => { TV.fAcao = v; todasTarefas(); };
+mk.tResp = v => { TV.fResp = v; TV.soMinhas = false; todasTarefas(); };
+mk.tMinhas = () => { TV.soMinhas = !TV.soMinhas; if (TV.soMinhas) TV.fResp = ''; todasTarefas(); };
+mk.tLimpar = () => { TV.fAcao = ''; TV.fResp = ''; TV.soMinhas = false; todasTarefas(); };
+
+function tkQuadro(ts) {
+  const lim = somaDias(hoje(), -30);
+  $('tk-corpo').innerHTML = `<div class="mk-kanban tk-kanban" style="--cols:3">${STATUS_TAREFA.map(([st, l]) => {
+    let col = ts.filter(t => t.status === st);
+    if (st === 'feito') col = col.filter(t => !t.concluida_em || t.concluida_em.slice(0, 10) >= lim).sort((a, b) => (b.concluida_em || '') < (a.concluida_em || '') ? -1 : 1);
+    else col.sort(ordemT);
+    return `<div class="mk-col tk-st-${st}" ${alvoT('status', st)}>
+      <div class="mk-col-cab"><i></i><b>${l}</b><span>${col.length}</span></div>
+      ${st !== 'feito' ? novaT('status', st) : '<div class="is" style="margin:-2px 0 4px">Últimos 30 dias</div>'}
+      ${col.map(t => cartaoT(t)).join('') || '<div class="mk-vazio">Arraste uma tarefa para cá</div>'}
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function tkAgenda(ts) {
+  const hj = hoje();
+  const semPrazo = ts.filter(t => !t.prazo && t.status !== 'feito');
+  const seg = `<div class="seg">${[['semana', 'Semana'], ['mes', 'Mês']].map(([k, l]) => `<button class="${TV.agModo === k ? 'on' : ''}" onclick="CP.mk.tAg('${k}')">${l}</button>`).join('')}</div>`;
+  let corpo;
+  if (TV.agModo === 'mes') {
+    const m = TV.agMes, ini = m + '-01', fim = fimMes(m);
+    const y = Number(m.slice(0, 4)), mm = Number(m.slice(5, 7));
+    const primeiro = new Date(y, mm - 1, 1).getDay(), dias = new Date(y, mm, 0).getDate();
+    const cel = Array(primeiro).fill(null).concat(Array.from({ length: dias }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`));
+    while (cel.length % 7) cel.push(null);
+    corpo = `<div class="mk-topo" style="padding:0 0 8px"><div class="mk-nav-per"><button class="iconbtn" onclick="CP.mk.tPer(-1)"><i class="ti ti-chevron-left"></i></button><b class="mk-per-tit cap">${mesNome(m)}</b><button class="iconbtn" onclick="CP.mk.tPer(1)"><i class="ti ti-chevron-right"></i></button></div>${seg}</div>
+      <div class="mk-mes"><div class="mk-mes-cab">${DIAS.map(d => `<div>${d}</div>`).join('')}</div>
+      ${Array.from({ length: cel.length / 7 }, (_, w) => `<div class="mk-mes-linha">${cel.slice(w * 7, w * 7 + 7).map(d => d ? `<div class="mk-dia${d === hj ? ' hoje' : ''}${d < hj ? ' passado' : ''}" ${alvoT('prazo', d)}>
+          <div class="mk-dia-num"><span>${Number(d.slice(8))}</span></div>
+          ${ts.filter(t => t.prazo === d).sort(ordemT).map(t => cartaoT(t, true)).join('')}</div>` : '<div class="mk-dia fora"></div>').join('')}</div>`).join('')}</div>`;
+  } else {
+    const dias = Array.from({ length: 7 }, (_, i) => somaDias(TV.agSemana, i));
+    corpo = `<div class="mk-topo" style="padding:0 0 8px"><div class="mk-nav-per"><button class="iconbtn" onclick="CP.mk.tPer(-1)"><i class="ti ti-chevron-left"></i></button><b class="mk-per-tit">${dataBR(dias[0]).slice(0, 5)} a ${dataBR(dias[6])}</b><button class="iconbtn" onclick="CP.mk.tPer(1)"><i class="ti ti-chevron-right"></i></button><button class="btn-link" onclick="CP.mk.tHoje()">Hoje</button></div>${seg}</div>
+      <div class="mk-semana">${dias.map(d => `<div class="mk-sdia${d === hj ? ' hoje' : ''}${d < hj ? ' passado' : ''}" ${alvoT('prazo', d)}>
+        <div class="mk-sdia-cab"><span>${diaSemana(d)}</span><b>${Number(d.slice(8))}</b></div>
+        ${novaT('prazo', d, '+ tarefa')}
+        ${ts.filter(t => t.prazo === d).sort(ordemT).map(t => cartaoT(t, true)).join('') || ''}</div>`).join('')}</div>`;
+  }
+  const atrasadasAntes = ts.filter(t => t.status !== 'feito' && t.prazo && t.prazo < (TV.agModo === 'mes' ? TV.agMes + '-01' : TV.agSemana));
+  $('tk-corpo').innerHTML = `<div class="mk-cal-area">
+    <div class="mk-cal-principal">${corpo}</div>
+    <div class="mk-semdata" ${alvoT('prazo', '')}>
+      ${atrasadasAntes.length ? `<div class="mk-semdata-cab" style="color:var(--c5)"><b>Atrasadas de antes</b><span>${atrasadasAntes.length}</span></div>${atrasadasAntes.sort(ordemT).map(t => cartaoT(t)).join('')}<div style="height:12px"></div>` : ''}
+      <div class="mk-semdata-cab"><b>Sem prazo</b><span>${semPrazo.length}</span></div>
+      <div class="is" style="margin:0 0 8px">Arraste para um dia para dar prazo; arraste para cá para tirar o prazo.</div>
+      ${novaT('prazo', '')}
+      ${semPrazo.map(t => cartaoT(t)).join('') || '<div class="mk-vazio">Nenhuma tarefa sem prazo.</div>'}
+    </div></div>`;
+}
+mk.tAg = m => { TV.agModo = m; if (m === 'semana') TV.agSemana = TV.agMes === hoje().slice(0, 7) ? inicioSemana(hoje()) : inicioSemana(TV.agMes + '-01'); else TV.agMes = somaDias(TV.agSemana, 3).slice(0, 7); todasTarefas(); };
+mk.tPer = n => { if (TV.agModo === 'mes') TV.agMes = somaMes(TV.agMes, n); else TV.agSemana = somaDias(TV.agSemana, 7 * n); todasTarefas(); };
+mk.tHoje = () => { TV.agSemana = inicioSemana(hoje()); TV.agMes = hoje().slice(0, 7); todasTarefas(); };
+
+function tkPessoa(ts) {
+  const abertas = ts.filter(t => t.status !== 'feito');
+  const pessoas = [...D.equipe.map(p => p.nome)];
+  abertas.forEach(t => { if (t.responsavel && !pessoas.includes(t.responsavel)) pessoas.push(t.responsavel); });
+  const cols = [...pessoas.map(n => ({ v: n, l: n })), { v: '', l: 'Sem responsável' }];
+  $('tk-corpo').innerHTML = `<div class="mk-kanban tk-kanban" style="--cols:${cols.length}">${cols.map(c => {
+    const l = abertas.filter(t => (t.responsavel || '') === c.v).sort(ordemT);
+    const atr = l.filter(t => t.prazo && t.prazo < hoje()).length;
+    return `<div class="mk-col tk-pessoa" ${alvoT('responsavel', c.v)}>
+      <div class="mk-col-cab">${c.v ? `<span class="pc-av tk-av">${esc(iniciais(c.v))}</span>` : '<i></i>'}<b>${esc(c.l)}</b><span>${l.length}</span></div>
+      ${atr ? `<div class="is" style="color:var(--c5);margin:-2px 0 4px">${atr} atrasada${atr > 1 ? 's' : ''}</div>` : ''}
+      ${novaT('responsavel', c.v)}
+      ${l.map(t => cartaoT(t)).join('') || '<div class="mk-vazio">Nenhuma tarefa em aberto</div>'}
+    </div>`;
+  }).join('')}</div>`;
 }
 
 /* ============ posts da ação ============ */

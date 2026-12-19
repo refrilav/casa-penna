@@ -624,3 +624,43 @@ body.tl-arrastando,body.tl-arrastando *{cursor:grabbing!important;user-select:no
 .hs-txt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .hs-txt div{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 8px;white-space:pre-wrap;max-height:200px;overflow:auto}
 .hs-txt small{display:block;font-size:10px;text-transform:uppercase;color:var(--text3);margin-bottom:2px}
+
+/* tarefas visuais */
+.tk-nums{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tk-num{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 14px;display:flex;align-items:baseline;gap:6px;font-size:13px;color:var(--text2)}
+.tk-num b{font-size:20px;font-family:'Lora',serif;color:var(--text)}
+.tk-num.alerta{border-color:var(--c5light);background:var(--c5bg)}.tk-num.alerta b{color:var(--c5)}
+.tk-num.ok b{color:var(--c2)}
+.tk-num.pessoa{cursor:pointer;align-items:center}
+.tk-num.pessoa:hover{border-color:var(--c1)}
+.tk-st-a_fazer{--st:var(--text3)}.tk-st-fazendo{--st:var(--c3)}.tk-st-feito{--st:var(--c2)}
+.tk-pessoa{--st:var(--c1)}
+.tk-av{width:24px;height:24px;font-size:10px;background:var(--c1);color:#fff}
+.tc{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--cor);border-radius:8px;padding:8px 9px;margin-top:8px;cursor:grab;font-size:13px;transition:box-shadow .12s}
+.tc:hover{box-shadow:0 2px 10px rgba(40,25,5,.12)}
+.tc.atras{background:var(--c5bg)}
+.tc.perto{background:var(--c4bg)}
+.tc.feito{opacity:.7}
+.tc.feito .tc-tit{text-decoration:line-through;color:var(--text3)}
+.tc-top{display:flex;gap:6px;align-items:flex-start}
+.tc-check{border:none;background:none;padding:0;cursor:pointer;color:var(--text3);font-size:19px;line-height:1;flex-shrink:0}
+.tc-check:hover{color:var(--c2)}
+.tc.feito .tc-check{color:var(--c2)}
+.tc-tit{flex:1;font-weight:500;line-height:1.3;word-break:break-word}
+.tc-info{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;margin:4px 0 0 25px;color:var(--text2)}
+.tc-acao{color:var(--cor);font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc-prazo.atras{color:var(--c5);font-weight:600}.tc-prazo.perto{color:var(--c4);font-weight:600}
+.tc-obs{margin:6px 0 0 25px;font-size:12px;line-height:1.4;color:var(--text);background:color-mix(in srgb,var(--c4bg) 60%,transparent);border-radius:6px;padding:4px 7px;white-space:pre-wrap;word-break:break-word;outline:none;cursor:text;min-height:22px}
+.tc-obs:empty{background:none;padding:2px 7px}
+.tc-obs:empty::before{content:attr(data-ph);color:var(--text3)}
+.tc-obs:focus{background:var(--surface);box-shadow:0 0 0 2px var(--c1light)}
+.tc-c{padding:5px 7px;margin-top:5px;font-size:12px}
+.tc-c .tc-info,.tc-c .tc-obs{margin-left:0}
+.tc-c .tc-check{font-size:16px}
+.item .tc-obs{margin-left:0;margin-top:4px}
+.tk-kanban .mk-col{min-height:50vh}
+.tk-chip{display:flex;align-items:center;gap:4px;font-size:11px;margin-top:4px;padding:2px 5px;border-radius:6px;border:1px dashed var(--cor);background:var(--surface);color:var(--text2);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-chip i{font-size:12px;flex-shrink:0}
+.tk-chip.atras{border-color:var(--c5);color:var(--c5)}
+.tk-chip.feito{text-decoration:line-through;opacity:.6}
+@media(min-width:1000px){.tk-nums{padding-left:8px;padding-right:8px}}
