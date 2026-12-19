@@ -1,12 +1,12 @@
-import { sb } from './config.js?v=29';
-import { $, esc, toast, msgErro, fecharModal } from './ui.js?v=29';
-import { S, CP, isAdmin, carregarCadastros, podeMarketing } from './state.js?v=29';
-import { telaInicio } from './inicio.js?v=29';
-import { telaNova } from './nova.js?v=29';
-import { telaVendas } from './vendas.js?v=29';
-import { telaCadastros } from './cadastros.js?v=29';
-import { telaFinanceiro } from './financeiro.js?v=29';
-import { telaMarketing } from './marketing.js?v=29';
+import { sb } from './config.js?v=30';
+import { $, esc, toast, msgErro, fecharModal } from './ui.js?v=30';
+import { S, CP, isAdmin, carregarCadastros, podeMarketing } from './state.js?v=30';
+import { telaInicio } from './inicio.js?v=30';
+import { telaNova } from './nova.js?v=30';
+import { telaVendas } from './vendas.js?v=30';
+import { telaCadastros } from './cadastros.js?v=30';
+import { telaFinanceiro } from './financeiro.js?v=30';
+import { telaMarketing } from './marketing.js?v=30';
 
 const TELAS = { inicio: telaInicio, nova: telaNova, vendas: telaVendas, financeiro: telaFinanceiro, marketing: telaMarketing, cadastros: telaCadastros };
 

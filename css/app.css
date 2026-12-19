@@ -220,6 +220,8 @@ table.tx input{background:var(--surface2);border:1px solid var(--border2);border
 .pc.sel{outline:2px solid var(--c1);outline-offset:1px}
 .pc-top{display:flex;align-items:center;gap:5px;color:var(--text2);font-size:11px}
 .pc-top i{font-size:13px;color:var(--cor)}
+.pc-canal{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:600;letter-spacing:.2px;color:var(--text2);white-space:nowrap}
+.pc-top .pc-st{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .pc-st{margin-left:auto;font-size:10px;font-weight:600;color:var(--st);white-space:nowrap}
 .pc-st::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--st);margin-right:4px;vertical-align:0}
 .pc-tit{font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px;word-break:break-word}

@@ -1,7 +1,7 @@
-import { sb, TIPOS_ACAO } from './config.js?v=29';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=29';
-import { S, CP, isAdmin } from './state.js?v=29';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=29';
+import { sb, TIPOS_ACAO } from './config.js?v=30';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=30';
+import { S, CP, isAdmin } from './state.js?v=30';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=30';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -161,7 +161,7 @@ function cartao(p, tam = 'p') {
       ondragstart="CP.mk.arrastar(event,'${p.id}')" ondragend="CP.mk.fimArrastar()" onclick="event.stopPropagation();CP.mk.post('${p.id}')"
       title="${esc(p.titulo)} · ${esc(nomeAcao(p))} · ${label(STATUS_POST, p.status)}">
     ${cp ? img(cp.thumb, 'pc-img', 'draggable="false"') : rf ? `<div class="pc-ref">${img(rf.thumb, 'pc-img', 'draggable="false"')}<span>referência</span></div>` : ''}
-    <div class="pc-top">${p.alterado_por ? `<span class="pc-av" title="Criado por ${esc(p.criado_por || '—')} · alterado por ${esc(p.alterado_por)} ${p.alterado_em ? quando(p.alterado_em) : ''}">${esc(iniciais(p.alterado_por))}</span>` : ''}<i class="ti ti-${ICONE_CANAL[p.canal] || 'dots'}"></i>${p.hora ? `<span>${esc(p.hora)}</span>` : ''}${tam === 'p' && D.imgs.some(x => x.post_id === p.id) ? '<i class="ti ti-photo" style="color:var(--text3)"></i>' : ''}<span class="pc-st">${label(STATUS_POST, p.status)}</span></div>
+    <div class="pc-top">${p.alterado_por ? `<span class="pc-av" title="Criado por ${esc(p.criado_por || '—')} · alterado por ${esc(p.alterado_por)} ${p.alterado_em ? quando(p.alterado_em) : ''}">${esc(iniciais(p.alterado_por))}</span>` : ''}<span class="pc-canal"><i class="ti ti-${ICONE_CANAL[p.canal] || 'dots'}"></i>${esc(label(CANAIS_POST, p.canal) || 'Sem canal')}</span>${p.hora ? `<span>${esc(p.hora)}</span>` : ''}${tam === 'p' && D.imgs.some(x => x.post_id === p.id) ? '<i class="ti ti-photo" style="color:var(--text3)"></i>' : ''}<span class="pc-st">${label(STATUS_POST, p.status)}</span></div>
     <div class="pc-tit">${esc(p.titulo)}</div>
     ${tam !== 'p' && acao(p.acao_id) ? `<div class="pc-acao">${esc(acao(p.acao_id).nome)}</div>` : ''}
     ${tam !== 'p' && pilar(p.pilar_id) ? `<div class="pc-pilar" style="--pc:${pilar(p.pilar_id).cor}">${esc(pilar(p.pilar_id).nome)}</div>` : ''}
