@@ -1,7 +1,7 @@
-import { sb, CANAIS } from './config.js?v=30';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=30';
-import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta, contaNome } from './state.js?v=30';
-import { enderecoTexto } from './clientes.js?v=30';
+import { sb, CANAIS } from './config.js?v=31';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, dataCurta, mesNome, somaMes, fimMes, fone, semAcento, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=31';
+import { S, CP, isAdmin, taxaDe, recarregarEmbGrupos, contaSugerida, lembrarConta, contaNome } from './state.js?v=31';
+import { enderecoTexto } from './clientes.js?v=31';
 
 const vd = (CP.vd = {});
 const F = { mes: hoje().slice(0, 7), filtro: 'mes', busca: '' };

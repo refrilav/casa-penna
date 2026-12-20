@@ -1,7 +1,8 @@
-import { sb, TIPOS_ACAO } from './config.js?v=30';
-import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=30';
-import { S, CP, isAdmin } from './state.js?v=30';
-import { img, enviarImagem, apagarArquivos } from './midia.js?v=30';
+import { sb, TIPOS_ACAO } from './config.js?v=31';
+import { $, esc, brl, num, r2, inputNum, hoje, dataBR, mesNome, somaMes, fimMes, fone, digitos, label, toast, q, abrirModal, fecharModal, sw } from './ui.js?v=31';
+import { S, CP, isAdmin } from './state.js?v=31';
+import { img, enviarImagem, apagarArquivos } from './midia.js?v=31';
+import { telaMercado } from './mercado.js?v=31';
 
 const mk = (CP.mk = {});
 const ls = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (e) { return padrao; } };
@@ -86,7 +87,7 @@ export async function telaMarketing() {
 }
 
 /* ============ estrutura: menu lateral, conteúdo e painel ============ */
-const MENU = [['semana', 'home', 'Semana'], ['calendario', 'calendar-month', 'Calendário'], ['producao', 'layout-kanban', 'Produção'], ['ideias', 'bulb', 'Ideias'], ['referencias', 'photo-heart', 'Referências'], ['acoes', 'speakerphone', 'Ações'], ['resultados', 'chart-bar', 'Resultados'], ['tarefas', 'checkbox', 'Tarefas'], ['fornecedores', 'address-book', 'Fornecedores']];
+const MENU = [['semana', 'home', 'Semana'], ['calendario', 'calendar-month', 'Calendário'], ['producao', 'layout-kanban', 'Produção'], ['ideias', 'bulb', 'Ideias'], ['referencias', 'photo-heart', 'Referências'], ['acoes', 'speakerphone', 'Ações'], ['resultados', 'chart-bar', 'Resultados'], ['tarefas', 'checkbox', 'Tarefas'], ['mercado', 'chart-dots-3', 'Mercado'], ['fornecedores', 'address-book', 'Fornecedores']];
 
 function desenhar() {
   if (!MENU.some(m => m[0] === MK.aba)) MK.aba = 'semana';
@@ -109,7 +110,7 @@ function desenhar() {
     <aside class="mk-painel" id="mk-painel"></aside>
   </div>`;
   if (MK.acaoId) paginaAcao();
-  else ({ semana: telaSemana, acoes: telaAcoes, calendario, producao, ideias, referencias: mural, resultados, tarefas: todasTarefas, fornecedores })[MK.aba]();
+  else ({ semana: telaSemana, acoes: telaAcoes, calendario, producao, ideias, referencias: mural, resultados, tarefas: todasTarefas, fornecedores, mercado: telaMercado })[MK.aba]();
   if (MK.postAberto && largo()) painelPost();
 }
 mk.aba = a => { MK.aba = a; MK.acaoId = null; lsSet('cp-mk-aba', a); desenhar(); $('scroll').scrollTop = 0; };
@@ -117,7 +118,7 @@ mk.aba = a => { MK.aba = a; MK.acaoId = null; lsSet('cp-mk-aba', a); desenhar();
 function redesenharCorpo() {
   if (!$('mk-corpo')) return;
   if (MK.acaoId) paginaAcao();
-  else ({ semana: telaSemana, acoes: telaAcoes, calendario, producao, ideias, referencias: mural, resultados, tarefas: todasTarefas, fornecedores })[MK.aba]();
+  else ({ semana: telaSemana, acoes: telaAcoes, calendario, producao, ideias, referencias: mural, resultados, tarefas: todasTarefas, fornecedores, mercado: telaMercado })[MK.aba]();
 }
 
 /* ============ filtros (ação, canal, situação) ============ */
